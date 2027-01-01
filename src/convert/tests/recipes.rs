@@ -285,7 +285,7 @@ fn gains(scene: &Scene, recipe: &Recipe) -> (Done, Vec<Vec<String>>) {
     let done = done.unwrap();
     let data = read(&done.to);
     let beside = Beside::read(&done.to).unwrap();
-    let songs = subtracks::list(&data.tags, beside.as_ref(), data.properties.duration());
+    let songs = subtracks::list(data.in_file(), beside.as_ref(), data.properties.duration());
     let (kept, _) = subtracks::of_songs(done.kept.songs(), &songs);
     let gains = songs.iter().zip(&kept).map(|(song, kept)| {
         let values = song.values(kept, &data.fields);
@@ -306,7 +306,7 @@ fn a_list_in_the_tags_has_no_loudness_of_another_sound() {
     let list = NativeKey::new(Location::Vorbis, "CUESHEET");
     put(&old, list, &[&loud_sheet()]);
     // Some values are only in the library.
-    let songs = subtracks::list(&read(&old).tags, None, Duration::from_secs(2));
+    let songs = subtracks::list(read(&old).in_file(), None, Duration::from_secs(2));
     let kept = [Field::ReplayGainTrackPeak, Field::Mood].map(|field| {
         let value = KeptValue {
             values: vec!["1".to_owned()],

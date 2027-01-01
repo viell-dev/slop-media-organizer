@@ -796,6 +796,10 @@ msgid_plural "{count} spaces"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/folder/new_list.rs
+msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
+msgstr ""
+
 #. Translators: In “1 file is left out: the pictures cannot be read.”
 #: src/folder/pictures.rs
 msgid "the pictures cannot be read"
@@ -2044,10 +2048,6 @@ msgid "Another program has changed the subtracks of this file. Open this window 
 msgstr ""
 
 #: src/library/saving/new_list.rs
-msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
-msgstr ""
-
-#: src/library/saving/new_list.rs
 #, rust-format
 msgid "The CUE sheet beside the file has the new subtracks, but its tags could not be changed: {reason}"
 msgstr ""
@@ -2852,6 +2852,14 @@ msgstr ""
 msgid "Choose where to save the subtracks"
 msgstr ""
 
+#: src/subtracks/new_list.rs
+msgid "The list of Helium is removed."
+msgstr ""
+
+#: src/subtracks/new_list.rs
+msgid "The list of Helium has no room for these subtracks, and stays as it is."
+msgstr ""
+
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "It is for several audio files."
@@ -3144,6 +3152,10 @@ msgstr ""
 
 #: src/tags/custom.rs
 msgid "This field can only be read and written, ignored or removed."
+msgstr ""
+
+#: src/tags/custom.rs
+msgid "The app does not look for subtracks in this field."
 msgstr ""
 
 #: src/tags/custom.rs
@@ -3955,6 +3967,11 @@ msgstr ""
 #: src/tags/field.rs
 msgctxt "tag"
 msgid "Lyrics"
+msgstr ""
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Subtracks"
 msgstr ""
 
 #: src/tags/field.rs
@@ -8032,8 +8049,18 @@ msgstr ""
 msgid "{usage}: a save stores the pictures there that you add, replace or describe, and removes those that you remove. It leaves all others as they are."
 msgstr ""
 
+#. Translators: {usage} is Read and remove. "It" means a field in files that lists subtracks.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save stores its subtracks in another place, and takes it out of the file."
+msgstr ""
+
 #: src/ui/custom_tags/dialog.rs
 msgid "The tag has the pictures of all these fields."
+msgstr ""
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium."
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
@@ -8458,6 +8485,13 @@ msgstr ""
 #: src/ui/issues.rs
 #, rust-format
 msgid "Convert {old} to {new}"
+msgstr ""
+
+#. Translators: {from} and {to} are lists, such as “CUE sheet in its tags” and “CUE
+#. sheet beside it”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: move from the {from} to the {to}"
 msgstr ""
 
 #. Translators: These are lists in the file, such as “CUE sheet in its tags”.
@@ -9857,10 +9891,6 @@ msgstr ""
 
 #: src/ui/library/subtracks.rs
 msgid "CUE _file beside it"
-msgstr ""
-
-#: src/ui/library/subtracks.rs
-msgid "Keep the list of _Helium as it is"
 msgstr ""
 
 #: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs

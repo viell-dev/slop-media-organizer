@@ -71,7 +71,7 @@ use media_organizer::{
     },
     menu_entry::MenuEntry,
     player::Output,
-    tags::may_be_cd,
+    tags::{Custom, may_be_cd},
     tr, tr_count, tr_in,
     translation::Language,
 };
@@ -768,7 +768,7 @@ impl Library {
             state.roots = index.roots;
             state.entries = index.entries.into_iter().map(Rc::new).collect();
             state.index_positions();
-            state.find_songs();
+            state.find_songs(&index.custom);
             state.values_changed = true;
             state.renames.last = index.last;
             state.renames.halfway = index.halfway;
@@ -1115,6 +1115,25 @@ impl Library {
             self.show_scope();
         }
         tagged
+    }
+
+    /// Find the songs within all files again with other definitions, which let other lists count.
+    fn find_songs(&self, custom: &Custom) {
+        let mut state = self.state.borrow_mut();
+        state.find_songs(custom);
+        if let Some(live) = &mut state.live {
+            live.find_songs(custom);
+        }
+    }
+
+    /// List the files in view again with the songs that they have now.
+    fn show_again(&self) {
+        let live = self.state.borrow().live.is_some();
+        if live {
+            self.show_found(self.selected());
+        } else {
+            self.show_scope();
+        }
     }
 
     /// Add the files that the chosen group of names has gained with new sort orders to the list,
@@ -1785,9 +1804,9 @@ impl State {
         })
     }
 
-    /// Find the songs within all files.
-    fn find_songs(&mut self) {
-        self.songs = Songs::default();
+    /// Find the songs within all files, with the definitions that say which lists count.
+    fn find_songs(&mut self, custom: &Custom) {
+        self.songs = Songs::new(custom.clone());
         for entry in &self.entries {
             self.songs.learn(entry);
         }
@@ -1808,7 +1827,8 @@ impl State {
     /// Drop the files that the index no longer has.
     fn forget(&mut self, gone: impl Fn(&Entry) -> bool) {
         self.entries.retain(|entry| !gone(entry));
-        self.find_songs();
+        let custom = self.songs.custom().clone();
+        self.find_songs(&custom);
         self.texts = Texts::default();
         self.index_positions();
         self.values_changed = true;

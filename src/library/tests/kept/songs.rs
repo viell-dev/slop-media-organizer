@@ -62,7 +62,7 @@ fn an_index_from_version_15_keeps_the_file_values_and_can_keep_songs() {
     let mut store = Store::open(&db).unwrap();
     run_refresh(&mut store);
     let entry = store.entries().unwrap().remove(0);
-    assert_eq!(entry.songs(), [] as [Entry; 0]);
+    assert_eq!(entry.songs(&Custom::default()), [] as [Entry; 0]);
     assert_eq!(entry.kept, expected);
     assert_eq!(store.kept_at(&path).unwrap().unwrap(), expected);
     assert_eq!(store.kept(&[file]).unwrap(), [(file, expected)]);

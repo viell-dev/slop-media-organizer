@@ -57,6 +57,8 @@ pub struct Records {
     /// The edits of the pictures in each file, with those that an undo can bring back. The grid has
     /// their numbers.
     pictures: HashMap<RecordId, Vec<Arc<pictures::Edit>>>,
+    /// Whether a list of subtracks that a save takes out of the tags rather goes beside the file.
+    subtracks_beside: bool,
     outlook: RefCell<Outlook>,
 }
 
@@ -278,6 +280,7 @@ impl Records {
             skipped: HashMap::new(),
             tempos: HashMap::new(),
             pictures: HashMap::new(),
+            subtracks_beside: false,
             outlook: RefCell::default(),
             progress: Progress {
                 total,
@@ -312,6 +315,13 @@ impl Records {
         for (entry, versions) in self.entries.iter_mut().zip(versions) {
             entry.versions = versions;
         }
+        self
+    }
+
+    /// Have a new list of subtracks go into a CUE sheet beside the file, rather than into its tags.
+    #[must_use]
+    pub fn with_subtracks_beside(mut self, beside: bool) -> Self {
+        self.subtracks_beside = beside;
         self
     }
 
@@ -385,7 +395,7 @@ impl Records {
                     kept.follow(before, after);
                 }
             }
-            entry.find_songs();
+            entry.find_songs(self.subtracks_beside);
         }
         mapping
     }
@@ -674,7 +684,9 @@ impl Records {
             }
         }
         let (plan, songs) = (plan.and_then(Result::ok), songs.and_then(Result::ok));
-        let edited = edits.of_file() || songs.as_ref().is_some_and(SongPlan::needs_tags);
+        // A list can also move without an edit of the songs in it.
+        let of_songs = songs.as_ref().filter(|_| !edits.songs.is_empty());
+        let edited = edits.of_file() || of_songs.is_some_and(SongPlan::needs_tags);
         for (record, library) in self.library_values(file, songs.as_ref()) {
             let preview = Preview {
                 library,
@@ -692,16 +704,22 @@ impl Records {
                 known.other = preview.other;
             }
         }
-        if let Some(songs) = songs.filter(|songs| !songs.also.is_empty()) {
+        if let Some(songs) = songs.filter(songs::SongPlan::changes_others) {
             let known = outlook.previews.entry(record).or_default();
-            known.other.push(SaveChange::Subtracks(songs.also));
+            let moved = songs.moved.iter();
+            let moved = moved.map(|&[from, to]| SaveChange::MoveSubtracks { from, to });
+            known.other.extend(moved);
+            if !songs.also.is_empty() {
+                known.other.push(SaveChange::Subtracks(songs.also));
+            }
         }
         let Some(plan) = plan else {
             return;
         };
         let is_saved = edited || plan.writes();
-        // A picture can be the only reason why a save leaves a file as it is.
-        if is_saved || !plan.stuck.is_empty() {
+        // A picture or a list of subtracks can be the only reason why a save leaves a file as it is.
+        let of_list = |found: &Found| found.field == Some(Field::Subtracks);
+        if is_saved || !plan.stuck.is_empty() || plan.stays.iter().any(of_list) {
             let found = losses(&self.path(record), data, &plan);
             if !found.is_empty() {
                 outlook.issues.insert(record, found);

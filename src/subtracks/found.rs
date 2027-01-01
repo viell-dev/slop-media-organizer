@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::{Beside, ChapterKind, Sheet, Songs, chapters, read_helium};
-use crate::tags::{Format, Location, Tags};
+use crate::tags::{Format, InFile, Location, Metadata, Use};
 
 /// The keys of a CUE sheet within the tags. Players look for the first one that a file has.
 const SHEETS: [(Location, &str); 5] = [
@@ -51,24 +51,47 @@ pub struct Key {
 pub struct Found {
     /// Where.
     pub source: Source,
+    /// What a save does with it.
+    pub usage: Use,
     /// Those that start before the end of the recording.
     pub songs: Songs,
     /// How many more it has.
     pub beyond: usize,
 }
 
+/// A tag that is there to list the songs of a recording.
+pub(crate) struct Stored<'a> {
+    pub source: Source,
+    /// What the user chose for it under Tag Mapping.
+    pub usage: Use,
+    pub text: &'a str,
+    /// Other texts under the same key, which list nothing and go with it.
+    pub others: Vec<&'a str>,
+}
+
+impl Stored<'_> {
+    /// Whether it counts, and is still there after a save.
+    pub(super) fn stays(&self) -> bool {
+        matches!(self.usage, Use::Update | Use::Read)
+    }
+}
+
 /// Find the songs of a recording with these tags, this sheet beside it and this length. The first
-/// source is the one to go by.
+/// source is the one to go by. Lists that the settings ignore or remove do not count.
 ///
 /// The sheet beside it comes first: it is there because someone made it for this file, and it is
 /// easier to change than what programs have put into the tags.
-pub fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> impl Iterator<Item = Found> {
-    all(tags, beside, length).filter(Found::is_usable)
+pub fn find<'a>(
+    file: InFile<'a>,
+    beside: Option<&'a Beside>,
+    length: Duration,
+) -> impl Iterator<Item = Found> + use<'a> {
+    all(file, beside, length).filter(Found::is_usable)
 }
 
 impl Found {
     /// What a source lists for a recording of this length, if that is known.
-    pub(super) fn new(source: Source, mut songs: Songs, length: Duration) -> Self {
+    pub(super) fn new(source: Source, usage: Use, mut songs: Songs, length: Duration) -> Self {
         let listed = songs.songs.len();
         if !length.is_zero() {
             songs.songs.retain(|song| song.start.time() < length);
@@ -76,6 +99,7 @@ impl Found {
         let beyond = listed - songs.songs.len();
         Self {
             source,
+            usage,
             songs,
             beyond,
         }
@@ -88,32 +112,67 @@ impl Found {
 }
 
 /// Everything that lists songs, also if none of them are in the recording.
-pub(super) fn all(
-    tags: &Tags,
-    beside: Option<&Beside>,
+pub(super) fn all<'a>(
+    file: InFile<'a>,
+    beside: Option<&'a Beside>,
     length: Duration,
-) -> impl Iterator<Item = Found> {
-    let sheet = |text: &str| Sheet::new(text).ok().map(|sheet| sheet.songs);
+) -> impl Iterator<Item = Found> + use<'a> {
     let beside = beside.and_then(|beside| beside.text.as_deref());
-    let beside = beside
-        .into_iter()
-        .filter_map(move |text| Some((Source::Beside, sheet(text)?)));
-    let sheets = stored(tags, &SHEETS).filter_map(move |(key, text)| {
-        let songs = sheet(text)?;
-        Some((Source::Sheet(key), songs))
+    let beside = beside.into_iter().map(|text| Stored {
+        source: Source::Beside,
+        usage: Use::Update,
+        text,
+        others: Vec::new(),
     });
-    let helium = stored(tags, &HELIUM)
-        .filter_map(|(key, text)| Some((Source::Helium(key), read_helium(text)?)));
-    let chapters = chapters::lists(tags).map(|(kind, songs)| (Source::Chapters(kind), songs));
-    let all = beside.chain(sheets).chain(chapters).chain(helium);
-    all.map(move |(source, songs)| Found::new(source, songs, length))
+    let songs = |stored: Stored<'_>| {
+        let songs = stored.source.songs(stored.text)?;
+        Some((stored.source, stored.usage, songs))
+    };
+    let read = |stored: &Stored<'_>| stored.usage.reads();
+    let chapters = chapters::lists(file.tags).map(move |(kind, songs)| {
+        let usage = if file.writes(kind.location()) {
+            Use::Update
+        } else {
+            Use::Read
+        };
+        (Source::Chapters(kind), usage, songs)
+    });
+    let sheets = stored(file, &SHEETS, Source::Sheet).filter(read);
+    let helium = stored(file, &HELIUM, Source::Helium).filter(read);
+    let all = beside.chain(sheets).filter_map(songs).chain(chapters);
+    let all = all.chain(helium.filter_map(songs));
+    all.map(move |(source, usage, songs)| Found::new(source, usage, songs, length))
 }
 
-/// Every tag that is there to list the songs of a recording, with its text.
-pub(super) fn all_keys(tags: &Tags) -> impl Iterator<Item = (Source, &str)> {
-    let sheets = stored(tags, &SHEETS).map(|(key, text)| (Source::Sheet(key), text));
-    let helium = stored(tags, &HELIUM).map(|(key, text)| (Source::Helium(key), text));
-    sheets.chain(helium)
+impl Source {
+    /// The songs that a text there lists.
+    pub(super) fn songs(&self, text: &str) -> Option<Songs> {
+        match self {
+            Self::Beside | Self::Sheet(_) => Sheet::new(text).ok().map(|sheet| sheet.songs),
+            Self::Helium(_) => read_helium(text),
+            // They are not a text.
+            Self::Chapters(_) => None,
+        }
+    }
+}
+
+/// Every tag that is there to list the songs of a recording, also one that does not count.
+pub(crate) fn all_keys(file: InFile<'_>) -> impl Iterator<Item = Stored<'_>> {
+    let sheets = stored(file, &SHEETS, Source::Sheet);
+    sheets.chain(stored(file, &HELIUM, Source::Helium))
+}
+
+/// Whether a file has such a tag.
+#[must_use]
+pub fn in_tags(data: &Metadata) -> bool {
+    all_keys(data.in_file()).next().is_some()
+}
+
+/// The keys of such tags in a kind of metadata.
+pub(crate) fn keys(location: Location) -> impl Iterator<Item = &'static str> {
+    let keys = SHEETS.iter().chain(&HELIUM);
+    keys.filter(move |(place, _)| *place == location)
+        .map(|(_, name)| *name)
 }
 
 /// The key for a CUE sheet in a file without one, in the formats in which other programs look for it.
@@ -139,28 +198,37 @@ pub(crate) fn is_source(location: Location, key: &str) -> bool {
     if is_chapter(location, key) {
         return true;
     }
-    let mut keys = SHEETS.iter().chain(&HELIUM);
-    keys.any(|(place, known)| *place == location && known.eq_ignore_ascii_case(key))
+    keys(location).any(|known| known.eq_ignore_ascii_case(key))
 }
 
 /// What the tags have under any of these keys, in any case.
 fn stored<'a>(
-    tags: &'a Tags,
+    file: InFile<'a>,
     keys: &'static [(Location, &str)],
-) -> impl Iterator<Item = (Key, &'a str)> {
-    keys.iter().filter_map(|&(location, wanted)| {
-        let (_, items) = tags.get(location)?;
+    source: fn(Key) -> Source,
+) -> impl Iterator<Item = Stored<'a>> {
+    keys.iter().filter_map(move |&(location, wanted)| {
+        let (_, items) = file.tags.get(location)?;
         let mut items = items.iter();
         let (name, values) = items.find(|(key, _)| key.eq_ignore_ascii_case(wanted))?;
+        let text = *values.first()?;
+        let others = values.iter().skip(1).copied();
+        let others = others.filter(|other| *other != text).collect();
+        let usage = file.list_use(location, name);
         let name = name.into();
-        Some((Key { location, name }, *values.first()?))
+        Some(Stored {
+            source: source(Key { location, name }),
+            usage,
+            text,
+            others,
+        })
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tags::{Field, Items, TagKind};
+    use crate::tags::{Field, Items, TagKind, Tags};
 
     const HOUR: Duration = Duration::from_hours(1);
 
@@ -180,6 +248,10 @@ mod tests {
     fn tags<const N: usize>(kinds: [(TagKind, &str, &str); N]) -> Tags {
         let kinds = kinds.map(|(kind, key, value)| (kind, Items::from_iter([(key, value)])));
         kinds.into_iter().collect()
+    }
+
+    fn find(tags: &Tags, beside: Option<&Beside>, length: Duration) -> Vec<Found> {
+        super::find(InFile::plain(tags), beside, length).collect()
     }
 
     fn titles(found: &Found) -> Vec<&str> {
@@ -204,7 +276,7 @@ mod tests {
         let helium = Items::from_iter([("TXXX:#Helium2 MixTag", HELIUM)]);
         let tags = Tags::from_iter([(TagKind::Vorbis, comments), (TagKind::Id3v24, helium)]);
         let beside = beside(&sheet(&["A", "B"]));
-        let all: Vec<_> = find(&tags, Some(&beside), HOUR).collect();
+        let all = find(&tags, Some(&beside), HOUR);
         assert_eq!(
             all.iter().map(titles).collect::<Vec<_>>(),
             [["A", "B"], ["C", "D"], ["G", "H"], ["E", "F"]]
@@ -222,8 +294,8 @@ mod tests {
         assert_eq!(all[2].source, Source::Chapters(ChapterKind::Vorbis));
         assert_eq!(all[3].source, Source::Helium(helium));
         assert_eq!(all[0].songs.shared[&Field::AlbumArtist], ["Ada Fern"]);
-        assert_eq!(find(&tags, None, HOUR).next().unwrap(), all[1]);
-        assert!(find(&Tags::default(), None, HOUR).next().is_none());
+        assert_eq!(find(&tags, None, HOUR)[0], all[1]);
+        assert_eq!(find(&Tags::default(), None, HOUR), []);
     }
 
     #[test]
@@ -235,14 +307,14 @@ mod tests {
             (TagKind::Mp4, "----:com.apple.iTunes:cuesheet"),
         ] {
             let tags = tags([(kind, key, &text)]);
-            let found = find(&tags, None, HOUR).next().expect(key);
-            let Source::Sheet(stored) = found.source else {
+            let found = find(&tags, None, HOUR);
+            let Source::Sheet(stored) = &found[0].source else {
                 panic!("{key} is a sheet");
             };
             assert_eq!(&*stored.name, key);
         }
         let unusable = tags([(TagKind::Ape, "Cuesheet", "FILE \"a.wav\" WAVE")]);
-        assert!(find(&unusable, None, HOUR).next().is_none());
+        assert_eq!(find(&unusable, None, HOUR), []);
     }
 
     #[test]
@@ -250,8 +322,8 @@ mod tests {
         let sheet = beside(&sheet(&["A", "B", "C", "D"]));
         let tags = Tags::default();
         let songs = |minutes| {
-            let mut all = find(&tags, Some(&sheet), Duration::from_mins(minutes));
-            all.next()
+            let all = find(&tags, Some(&sheet), Duration::from_mins(minutes));
+            all.first()
                 .map(|found| (found.songs.songs.len(), found.beyond))
         };
         assert_eq!(songs(31), Some((4, 0)));

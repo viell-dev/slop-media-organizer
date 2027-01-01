@@ -73,10 +73,10 @@ impl Song {
 
     /// The same song in a new state of its file.
     #[must_use]
-    pub fn in_file(&self, file: &Self) -> Self {
+    pub fn in_file(&self, file: &Self, custom: &Custom) -> Self {
         Self {
             folder: Rc::clone(&file.folder),
-            entry: self.entry.in_file(&file.entry),
+            entry: self.entry.in_file(&file.entry, custom),
         }
     }
 
@@ -306,7 +306,7 @@ impl Playlist {
 
     /// Take the new states of the files that were at these paths wherever the playlist has them.
     /// They can be at other paths now, also at those of each other.
-    pub fn update(&mut self, files: &[(PathBuf, Song)]) {
+    pub fn update(&mut self, files: &[(PathBuf, Song)], custom: &Custom) {
         let position = |song: &Song| song.entry.within.as_deref().map(Within::position);
         let mut changed = false;
         let mut moved = Vec::new();
@@ -318,7 +318,7 @@ impl Playlist {
             if now == *path {
                 for record in records {
                     let known = &mut self.songs[record.0 as usize];
-                    let new = known.in_file(song);
+                    let new = known.in_file(song, custom);
                     changed |= position(known) != position(&new);
                     *known = new;
                 }
@@ -332,7 +332,7 @@ impl Playlist {
             }
             for record in &gone {
                 let known = &mut songs[record.0 as usize];
-                *known = known.in_file(song);
+                *known = known.in_file(song, custom);
             }
             if !gone.is_empty() {
                 // It may not have been found in its old place.
@@ -1306,7 +1306,7 @@ mod tests {
             [Column::Duration, Column::Folder].map(|column| columns.field(column).unwrap());
         let update = |grid: &mut Grid, song: &Song| {
             grid.update_source(|playlist: &mut Playlist| {
-                playlist.update(&[(song.path(), song.clone())]);
+                playlist.update(&[(song.path(), song.clone())], &Custom::default());
                 playlist.contains(&song.path())
             })
         };
@@ -1360,7 +1360,7 @@ mod tests {
         let move_all = |playlist: &mut Playlist, moves: &[(&str, &str)]| {
             let moves = moves.iter();
             let moves = moves.map(|(from, to)| (song(from, None).path(), song(to, None)));
-            playlist.update(&moves.collect::<Vec<_>>());
+            playlist.update(&moves.collect::<Vec<_>>(), &Custom::default());
         };
         move_all(&mut playlist, &[("a", "d")]);
         assert_eq!(names(&playlist), "dbdc");
@@ -1390,7 +1390,7 @@ mod tests {
         playlist.add([added("a", 2), added("a", 1), song("a", None)]);
         let moves = [("a", "b", 1), ("b", "a", 2)];
         let moves = moves.map(|(from, to, seconds)| (song(from, None).path(), added(to, seconds)));
-        playlist.update(&moves);
+        playlist.update(&moves, &Custom::default());
         let records = (0..3).map(RecordId);
         let names = records.map(|record| playlist.text(record, FieldId(0)).into_owned());
         assert_eq!(names.collect::<String>(), "abb");

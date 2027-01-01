@@ -62,7 +62,7 @@ fn recording() -> Grid {
     std::fs::write(path.with_extension("cue"), cue).unwrap();
     let beside = Beside::read(&path).unwrap().unwrap();
     let data = metadata(Fields::from([(Field::Album, vec!["Live".into()])]));
-    let songs = subtracks::list(&data.tags, Some(&beside), data.properties.duration());
+    let songs = subtracks::list(data.in_file(), Some(&beside), data.properties.duration());
     let opened = Opened {
         file: true,
         songs,

@@ -4,14 +4,19 @@ use std::{borrow::Cow, collections::BTreeMap, iter, sync::Arc, time::Duration};
 
 use super::{Entry, Records, Row, State};
 use crate::{
-    folder::{Column, SEPARATOR, duration},
+    delete::Away,
+    folder::{
+        Column, SEPARATOR, duration,
+        new_list::{plan_list, report, shown},
+    },
     grid::{Branch, NO_VALUE, RecordId},
     subtracks::{
-        self, Beside, KeptSong, KeptSongs, Listed, Rewritten, SongEdits, Source, is_none,
-        kept_after, same_songs,
+        self, Beside, KeptSong, KeptSongs, Listed, NewList, Placed, Places, Rewritten, SheetChange,
+        SongEdits, Source, Taken, is_none, kept_after, same_songs,
     },
     tags::{
-        self, Custom, Error, Field, Fields, Kept, LibraryValue, Metadata, Plan, Split, pictures,
+        self, Custom, Error, Field, Fields, InFile, Kept, LibraryValue, Metadata, Plan, Split, Use,
+        pictures,
     },
     tr_mark, translation,
 };
@@ -106,12 +111,15 @@ pub struct Planned {
 pub struct SongPlan {
     /// What the sheet beside the file gets, if that lists the songs and changes. Songs that are
     /// listed in the tags of the file are part of the plan for those.
-    pub sheet: Option<Rewritten>,
+    pub(crate) sheet: Option<SheetChange>,
     /// Whether they are listed in the tags of the file.
     pub in_tags: bool,
     /// The other lists of the same songs in the tags of the file, which change with the one that
     /// counts. They are part of the plan for those.
     pub also: Vec<&'static str>,
+    /// The lists that go from the tags of the file, each with the one that has the songs then. They
+    /// are part of the plan for those too.
+    pub moved: Vec<[&'static str; 2]>,
     /// What the library has for them, which it cannot have for a file that it does not know.
     pub kept: KeptSongs,
 }
@@ -120,28 +128,34 @@ impl SongPlan {
     /// Whether the save of the songs changes the tags of the file.
     #[must_use]
     pub fn needs_tags(&self) -> bool {
-        self.in_tags || !self.also.is_empty()
+        self.in_tags || self.changes_others()
+    }
+
+    /// Whether other lists in the tags of the file change than the one that counts.
+    #[must_use]
+    pub fn changes_others(&self) -> bool {
+        !self.also.is_empty() || !self.moved.is_empty()
     }
 }
 
 impl Entry {
     /// Find the songs of a file that was read or has changed.
-    pub(super) fn find_songs(&mut self) {
-        self.songs = self.list_songs().map(Box::new);
+    pub(super) fn find_songs(&mut self, prefers_beside: bool) {
+        self.songs = self.list_songs(prefers_beside).map(Box::new);
     }
 
-    fn list_songs(&self) -> Option<SongList> {
+    fn list_songs(&self, prefers_beside: bool) -> Option<SongList> {
         let data = self.metadata()?;
         let (beside, length) = (self.sheet.as_ref(), data.properties.duration());
-        let source = subtracks::find(&data.tags, beside, length).next()?.source;
-        let listed = subtracks::list(&data.tags, beside, length);
+        let found = subtracks::find(data.in_file(), beside, length).next()?;
+        let listed = subtracks::list(data.in_file(), beside, length);
         let kept = self.kept.as_ref().map_or(&[][..], Kept::songs);
         let (kept, _) = subtracks::of_songs(kept, &listed);
+        // A list that moves has its values where it goes.
+        let to = subtracks::destination(data, &found, beside, prefers_beside);
         Some(SongList {
-            writable: source
-                .location()
-                .is_none_or(|location| subtracks::is_writable(data, location)),
-            source,
+            writable: found.usage.writes() || to.is_some(),
+            source: to.unwrap_or(found.source),
             songs: listed.into_iter().zip(kept).collect(),
         })
     }
@@ -159,8 +173,16 @@ impl Entry {
 
     /// Plan what a save of these edits does. The file itself is left alone without any for it if
     /// `leave` is set.
-    fn plan_with_songs(&self, edits: &FileEdits, leave: bool) -> Planned {
+    fn plan_with_songs(&self, edits: &FileEdits, leave: bool, prefers_beside: bool) -> Planned {
         let data = self.metadata().expect("a loaded file");
+        if !(leave && edits.is_empty())
+            && let Some((file, songs)) = self.plan_move(data, edits, prefers_beside)
+        {
+            return Planned {
+                file: file.map(Ok),
+                songs: Some(Ok(songs)),
+            };
+        }
         let describe = |error: Error| error.describe(&data.custom);
         let alone = || {
             let others = tags::Others {
@@ -176,7 +198,7 @@ impl Entry {
                 songs: None,
             };
         }
-        match self.plan_songs(data, edits) {
+        match self.plan_songs(data, edits, &edits.songs, &[]) {
             Ok((file, songs)) => Planned {
                 file: file.map(Ok).or_else(alone),
                 songs: Some(Ok(songs)),
@@ -200,13 +222,78 @@ impl Entry {
         }
     }
 
-    /// What becomes of the songs, and of the file if they are listed in there.
+    /// What a save does if it takes lists of the songs out of the tags that the settings read and
+    /// remove. `None` if there are none, or if nothing else can have all that they say.
+    fn plan_move(
+        &self,
+        data: &Metadata,
+        edits: &FileEdits,
+        prefers_beside: bool,
+    ) -> Option<(Option<Plan>, SongPlan)> {
+        let mut lists = subtracks::all_keys(data.in_file());
+        lists.find(|list| list.usage == Use::Take)?;
+        let (beside, length) = (self.sheet.as_ref(), data.properties.duration());
+        let first = subtracks::find(data.in_file(), beside, length).next()?;
+        let is_edit = |edits| tags::mistakes(data.in_file(), &with_values(edits)).is_none();
+        if edits.songs.contains_key(&GONE_SONG) || !edits.songs.values().all(is_edit) {
+            return None;
+        }
+        let songs = (1..).zip(&first.songs.songs).map(|(number, song)| Placed {
+            was: Some(number),
+            start: song.start,
+        });
+        let songs: Vec<_> = songs.collect();
+        let kept = self.kept.as_ref();
+        if first.usage == Use::Take && matches!(first.source, Source::Helium(_)) {
+            let to = subtracks::destination(data, &first, beside, prefers_beside)?;
+            let in_tags = to != Source::Beside;
+            let new = NewList {
+                songs,
+                edits: edits.songs.clone(),
+                places: Places {
+                    tags: in_tags,
+                    beside: !in_tags,
+                },
+                away: Away::Trash,
+            };
+            let before = subtracks::list(data.in_file(), beside, length);
+            let planned = plan_list(
+                (self.path.file_name()?, data, beside),
+                (&before, &new),
+                (&edits.tags, edits.pictures.as_deref()),
+                kept,
+            );
+            let planned = planned.ok()?;
+            let moved = planned.taken.iter();
+            let songs = SongPlan {
+                moved: moved.map(|taken| [taken.from, to.name()]).collect(),
+                sheet: planned.arranged.sheet,
+                in_tags,
+                also: Vec::new(),
+                kept: planned.kept,
+            };
+            return Some((planned.tags, songs));
+        }
+        let mut all = edits.songs.clone();
+        let taken = subtracks::take(
+            (data.in_file(), &shown(data, kept, &edits.tags)),
+            (beside, length),
+            (&songs, &mut all),
+            kept.map_or(&[][..], Kept::songs),
+        );
+        (!taken.is_empty()).then_some(())?;
+        self.plan_songs(data, edits, &all, &taken).ok()
+    }
+
+    /// What becomes of the songs, and of the file if they are listed in there. `songs` has the edits
+    /// of those, with what they get from the lists that are `taken` out.
     fn plan_songs(
         &self,
         data: &Metadata,
         edits: &FileEdits,
+        songs: &SongEdits,
+        taken: &[Taken],
     ) -> Result<(Option<Plan>, SongPlan), Error> {
-        let songs = &edits.songs;
         for edits in songs.values() {
             if let Some((field, reason)) = tags::mistakes(data.in_file(), &with_values(edits)) {
                 return Err(Error::invalid(field, reason));
@@ -218,15 +305,30 @@ impl Entry {
         }
         let (beside, length) = (self.sheet.as_ref(), data.properties.duration());
         let list = self.songs.as_deref().ok_or_else(gone)?;
-        let new = Rewritten::new(&data.tags, beside, length, songs).ok_or_else(gone)?;
-        let others = Rewritten::others(data, beside, songs);
-        let in_tags = new.source.location().is_some();
-        let plan = if in_tags || !others.is_empty() {
+        let file = data.in_file();
+        let new = Rewritten::new(file, beside, length, songs).ok_or_else(gone)?;
+        let others = Rewritten::others(file, beside, length, songs);
+        // A CUE sheet that goes from the tags becomes one beside the file, with all of its text.
+        let goes = |key: &subtracks::Key| taken.iter().any(|taken| taken.key == *key);
+        let moves = new.source.key().is_some_and(goes);
+        if moves && beside.is_some() {
+            return Err(Error::invalid(Field::Subtracks, NOT_WRITTEN));
+        }
+        let in_tags = !moves && new.source.location().is_some();
+        let sheet = if moves {
+            let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+            Some(SheetChange::Create(new.as_sheet(songs, &name)))
+        } else {
+            let changes = !in_tags && new.changes();
+            changes.then(|| SheetChange::Rewrite(new.after.clone()))
+        };
+        let mut plan = if in_tags || !others.is_empty() || !taken.is_empty() {
             let lists = iter::once(&new).filter(|_| in_tags).chain(&others);
             let texts = lists.clone().filter(|list| list.changes());
             let texts = texts.filter_map(|list| Some((list.source.key()?, Some(&*list.after))));
+            let taken = taken.iter().map(|taken| (&taken.key, None));
             let others = tags::Others {
-                songs: &texts.collect::<Vec<_>>(),
+                songs: &texts.chain(taken).collect::<Vec<_>>(),
                 chapters: lists.clone().find_map(|list| list.chapters.as_ref()),
                 pictures: edits.pictures.as_deref(),
                 items: &[],
@@ -236,17 +338,19 @@ impl Entry {
         } else {
             None
         };
-        let after = {
-            let written = plan.as_ref().and_then(Plan::tags);
-            let sheet = beside.map(|beside| {
-                if in_tags {
-                    beside.clone()
-                } else {
-                    Beside::planned(&new.after)
-                }
-            });
-            subtracks::list(written.unwrap_or(&data.tags), sheet.as_ref(), length)
+        let written = InFile {
+            tags: plan.as_ref().and_then(Plan::tags).unwrap_or(&data.tags),
+            ..file
         };
+        let text = sheet.as_ref().and_then(SheetChange::text);
+        let planned = text.map(Beside::planned);
+        let beside = planned.as_ref().or(beside);
+        let after = subtracks::list(written, beside, length);
+        let to = subtracks::find(written, beside, length).next();
+        let to = to.map_or("", |found| found.source.name());
+        if !taken.is_empty() && after.len() != list.songs.len() {
+            return Err(Error::invalid(Field::Subtracks, NOT_WRITTEN));
+        }
         let before: Vec<_> = list
             .songs
             .iter()
@@ -259,13 +363,16 @@ impl Entry {
         {
             return Err(Error::invalid(field, list.reason(field, &value.values)));
         }
-        let sheet = (!in_tags && new.changes()).then_some(new);
+        if let Some(plan) = &mut plan {
+            report(plan, data, taken);
+        }
         Ok((
             plan,
             SongPlan {
                 sheet,
                 in_tags,
                 also: others.iter().map(|list| list.source.name()).collect(),
+                moved: taken.iter().map(|taken| [taken.from, to]).collect(),
                 kept,
             },
         ))
@@ -578,7 +685,7 @@ impl Records {
             .filter(|record| self.is_song(*record))
             .collect();
         let entry = &mut self.entries[file];
-        entry.find_songs();
+        entry.find_songs(self.subtracks_beside);
         if rows.is_empty() || matches!(entry.state, State::Loading) {
             return;
         }
@@ -643,7 +750,8 @@ impl Records {
             || self
                 .blocked(record)
                 .is_some_and(|block| block.unavailable.is_some());
-        self.entry(record).plan_with_songs(edits, leave)
+        self.entry(record)
+            .plan_with_songs(edits, leave, self.subtracks_beside)
     }
 
     /// The values that only the library has for each song with a row, once these edits are saved.

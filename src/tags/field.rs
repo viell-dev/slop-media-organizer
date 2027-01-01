@@ -324,6 +324,8 @@ standard_fields! {
     Rating, "rating", tr_mark_in!("tag", "Rating");
     /// Lyrics.
     Lyrics, "lyrics", tr_mark_in!("tag", "Lyrics");
+    /// Lists of the songs within a recording.
+    Subtracks, "subtracks", tr_mark_in!("tag", "Subtracks");
     /// Unique file identifiers.
     UniqueFileIds, "unique-file-ids", tr_mark_in!("tag", "Unique file identifiers");
     /// CD identifier.
@@ -495,11 +497,13 @@ impl Field {
         self == Self::Pictures || self.has_text_column()
     }
 
-    /// Splits and names accompany another tag, and binary data has no text to edit.
+    /// Splits and names accompany another tag, and binary data has no text to edit. Subtracks have
+    /// rows of their own.
     #[must_use]
     pub fn has_text_column(self) -> bool {
         matches!(self, Self::Custom(_))
             || self.companion_of().is_none()
+                && self != Self::Subtracks
                 && keys::built_in(self).iter().any(|key| !key.is_binary())
     }
 

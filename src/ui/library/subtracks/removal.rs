@@ -38,7 +38,6 @@ type File = (Rc<Entry>, PathBuf);
 struct Divided {
     known: Known,
     version: Version,
-    places: Places,
     sheet: String,
     away: Away,
 }
@@ -71,7 +70,7 @@ impl Library {
             let files = grid.source::<Files>()?;
             let selected = grid.selected_records().into_iter();
             let selected = selected.map(|record| files.song(record));
-            let divided = selected.filter(|song| !song.entry.songs().is_empty());
+            let divided = selected.filter(|song| !song.entry.songs(files.custom()).is_empty());
             let divided = divided.map(|song| ((song.entry.file(), song.path()), Opened::default()));
             Some(divided.collect())
         });
@@ -181,7 +180,6 @@ impl Removal {
                 Ok::<_, String>(Divided {
                     known: Known::new(&data, beside.as_ref()),
                     version: data.version,
-                    places: Places::of(&data, beside.as_ref()),
                     sheet,
                     away,
                 })
@@ -321,7 +319,7 @@ fn consequences<'a>(files: impl Iterator<Item = &'a Divided> + Clone) -> Vec<Str
     for away in [Away::Trash, Away::Rename] {
         let sheets = files
             .clone()
-            .filter(|file| file.places.beside && file.away == away);
+            .filter(|file| file.known.places.beside && file.away == away);
         let sheets: Vec<_> = sheets.map(|file| printable(&file.sheet)).collect();
         notes.extend(match (&sheets[..], away) {
             ([], _) => None,
@@ -343,7 +341,7 @@ fn consequences<'a>(files: impl Iterator<Item = &'a Divided> + Clone) -> Vec<Str
             )),
         });
     }
-    let in_tags = |file: &&Divided| file.places.tags || file.places.helium;
+    let in_tags = |file: &&Divided| file.known.in_tags;
     notes.extend(match files.filter(in_tags).count() {
         0 => None,
         files => Some(tr_count!(

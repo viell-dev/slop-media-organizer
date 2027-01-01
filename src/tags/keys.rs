@@ -662,6 +662,9 @@ fn list(field: Field) -> Vec<NativeKey> {
         if RELEASE.contains(&field) {
             keys.extend(release_keys(location).iter().map(|&name| (name, Use::Read)));
         }
+        if field == Field::Subtracks {
+            keys.extend(crate::subtracks::keys(location).map(|name| (name, Use::Update)));
+        }
         // The place of a number can have the total too. Where both always share it, it is the
         // total's own.
         if let Some((number, total)) = pair(field)

@@ -791,6 +791,10 @@ msgid_plural "{count} spaces"
 msgstr[0] "{count} mellanslag"
 msgstr[1] "{count} mellanslag"
 
+#: src/folder/new_list.rs
+msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
+msgstr "Enligt inställningarna skrivs inga delspår i filens taggar, och de tas inte heller bort där"
+
 #. Translators: In “1 file is left out: the pictures cannot be read.”
 #: src/folder/pictures.rs
 msgid "the pictures cannot be read"
@@ -2039,10 +2043,6 @@ msgid "Another program has changed the subtracks of this file. Open this window 
 msgstr "Ett annat program har ändrat filens delspår. Öppna det här fönstret igen för att se dem"
 
 #: src/library/saving/new_list.rs
-msgid "The settings do not let a save write or remove the subtracks in the tags of this file"
-msgstr "Enligt inställningarna skrivs inga delspår i filens taggar, och de tas inte heller bort där"
-
-#: src/library/saving/new_list.rs
 #, rust-format
 msgid "The CUE sheet beside the file has the new subtracks, but its tags could not be changed: {reason}"
 msgstr "CUE-filen bredvid filen har de nya delspåren, men filens taggar kunde inte ändras: {reason}"
@@ -2847,6 +2847,14 @@ msgstr "Taggarna har en CUE-lista som inte delar upp den här filen, till exempe
 msgid "Choose where to save the subtracks"
 msgstr "Välj var delspåren ska sparas"
 
+#: src/subtracks/new_list.rs
+msgid "The list of Helium is removed."
+msgstr "Heliums lista tas bort."
+
+#: src/subtracks/new_list.rs
+msgid "The list of Helium has no room for these subtracks, and stays as it is."
+msgstr "Heliums lista har ingen plats för de här delspåren och ändras inte."
+
 #. Translators: “It” is the CUE sheet being imported.
 #: src/subtracks/sheet.rs
 msgid "It is for several audio files."
@@ -3140,6 +3148,10 @@ msgstr "Appen kan inte skriva Lyrics3-taggar."
 #: src/tags/custom.rs
 msgid "This field can only be read and written, ignored or removed."
 msgstr "Det här fältet kan bara läsas och skrivas, ignoreras eller tas bort."
+
+#: src/tags/custom.rs
+msgid "The app does not look for subtracks in this field."
+msgstr "Appen letar inte efter delspår i det här fältet."
 
 #: src/tags/custom.rs
 msgid "The app cannot write a shared release number."
@@ -3951,6 +3963,11 @@ msgstr "Betyg"
 msgctxt "tag"
 msgid "Lyrics"
 msgstr "Låttext"
+
+#: src/tags/field.rs
+msgctxt "tag"
+msgid "Subtracks"
+msgstr "Delspår"
 
 #: src/tags/field.rs
 msgctxt "tag"
@@ -8027,9 +8044,19 @@ msgstr "{usage}: appen gör ingenting med fältet."
 msgid "{usage}: a save stores the pictures there that you add, replace or describe, and removes those that you remove. It leaves all others as they are."
 msgstr "{usage}: när du sparar skrivs bilder som du har lagt till, ersatt eller beskrivit till fältet. Bilder som du har tagit bort försvinner. Övriga bilder ändras inte."
 
+#. Translators: {usage} is Read and remove. "It" means a field in files that lists subtracks.
+#: src/ui/custom_tags/dialog.rs
+#, rust-format
+msgid "{usage}: a save stores its subtracks in another place, and takes it out of the file."
+msgstr "{usage}: när du sparar flyttas delspåren till ett annat ställe, och fältet tas bort från filen."
+
 #: src/ui/custom_tags/dialog.rs
 msgid "The tag has the pictures of all these fields."
 msgstr "Taggen har bilderna från alla de här fälten."
+
+#: src/ui/custom_tags/dialog.rs
+msgid "The subtracks come from the first of these that a file has: the CUE file beside it, a CUE sheet in its tags, its chapters, the list of Helium."
+msgstr "Delspåren hämtas från det första av följande som filen har: CUE-filen bredvid den, en CUE-lista i taggarna, kapitel, Heliums lista."
 
 #: src/ui/custom_tags/dialog.rs
 msgid "Each list uses the first field with a value."
@@ -8454,6 +8481,13 @@ msgstr "Ta bort {format}"
 #, rust-format
 msgid "Convert {old} to {new}"
 msgstr "Konvertera {old} till {new}"
+
+#. Translators: {from} and {to} are lists, such as “CUE sheet in its tags” and “CUE
+#. sheet beside it”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: move from the {from} to the {to}"
+msgstr "Delspår: flyttas från {from} till {to}"
 
 #. Translators: These are lists in the file, such as “CUE sheet in its tags”.
 #: src/ui/issues.rs
@@ -9856,10 +9890,6 @@ msgstr "Ljudfilens _taggar"
 #: src/ui/library/subtracks.rs
 msgid "CUE _file beside it"
 msgstr "CUE-_fil bredvid"
-
-#: src/ui/library/subtracks.rs
-msgid "Keep the list of _Helium as it is"
-msgstr "Behåll listan från _Helium som den är"
 
 #: src/ui/library/subtracks.rs src/ui/settings/subtracks.rs
 msgid "Subtracks"

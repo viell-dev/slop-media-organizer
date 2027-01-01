@@ -201,7 +201,7 @@ pub(super) fn menu(grid: &Grid, record: Option<RecordId>) -> gio::MenuModel {
             let is_file = entry.within.is_none();
             selected.add(is_file);
             unavailable += u32::from(is_file && entry.presence != Presence::Found);
-            opens |= !entry.songs().is_empty();
+            opens |= !entry.songs(files.custom()).is_empty();
             recordings.insert(entry.id.file());
         }
         for record in uncovered(grid.selected_records(), files) {
@@ -315,7 +315,7 @@ impl Library {
             }
             let selected = selected.flat_map(|song| {
                 let folder = song.folder;
-                let songs = song.entry.songs().into_iter();
+                let songs = song.entry.songs(files.custom()).into_iter();
                 songs.map(move |entry| Song {
                     folder: Rc::clone(&folder),
                     entry: Rc::new(entry),

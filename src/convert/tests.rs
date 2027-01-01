@@ -533,7 +533,7 @@ fn subtracks_come_along() {
     let songs = |path: &Path| {
         let data = read(path);
         let beside = Beside::read(path).unwrap();
-        let songs = subtracks::list(&data.tags, beside.as_ref(), data.properties.duration());
+        let songs = subtracks::list(data.in_file(), beside.as_ref(), data.properties.duration());
         let titles = songs.iter().map(|song| {
             let start = song.part.start.as_millis();
             (

@@ -75,7 +75,7 @@ fn numbers(rows: &[Rc<Entry>]) -> Vec<Option<u32>> {
 #[test]
 fn a_song_has_its_own_values_and_those_of_its_file() {
     let file = recording(&TAGS, SHEET);
-    let songs = file.songs();
+    let songs = file.songs(&Custom::default());
     let [first, second, third] = &songs[..] else {
         panic!("there are {} songs", songs.len());
     };
@@ -104,7 +104,10 @@ fn a_song_has_its_own_values_and_those_of_its_file() {
     let inherits = [Field::Album, Field::Artist, Field::Title].map(|field| first.inherits(field));
     assert_eq!(inherits, [true, false, false]);
     assert!(!file.inherits(Field::Album));
-    assert!(first.songs().is_empty(), "there are no songs in a song");
+    assert!(
+        first.songs(&Custom::default()).is_empty(),
+        "there are no songs in a song"
+    );
 
     let part = |song: &Entry| song.within.as_ref().unwrap().song.part;
     let start = Duration::from_secs(5 * 60 + 12) + Duration::from_millis(480);
@@ -119,7 +122,7 @@ fn a_song_has_its_own_values_and_those_of_its_file() {
 
 #[test]
 fn without_an_artist_a_song_has_that_of_the_sheet() {
-    let songs = recording(&[], SHEET).songs();
+    let songs = recording(&[], SHEET).songs(&Custom::default());
     let artists = [0, 1, 2].map(|song| value(&songs[song], Field::Artist));
     assert_eq!(artists, ["Nora Vale", "Various Artists", "Nora Vale"]);
     assert_eq!(value(&songs[0], Field::AlbumArtist), "Various Artists");
@@ -166,7 +169,7 @@ fn a_song_has_what_only_the_library_has_for_it() {
         order.collect::<Vec<_>>(),
         ["Tidewater", "Slow Signal", "Gone"]
     );
-    let songs = file.songs();
+    let songs = file.songs(&Custom::default());
     assert_eq!(value(&songs[1], Field::Mood), "Calm");
     assert_eq!(value(&songs[1], Field::Genre), "Drone");
     // It has none, although the file has one.
@@ -186,7 +189,7 @@ fn a_song_has_what_only_the_library_has_for_its_file() {
         in_file: vec!["Folk".into()],
     };
     file.kept = [(Field::Genre, kept)].into_iter().collect();
-    let songs = file.songs();
+    let songs = file.songs(&Custom::default());
     assert_eq!(value(&songs[0], Field::Genre), "Entered");
     assert_eq!(value(&songs[1], Field::Genre), "Ambient");
 }
@@ -194,10 +197,16 @@ fn a_song_has_what_only_the_library_has_for_its_file() {
 #[test]
 fn a_song_is_found_again_after_another_program_changed_the_sheet() {
     let file = recording(&TAGS, SHEET);
-    let songs: Vec<_> = file.songs().into_iter().map(Rc::new).collect();
+    let songs: Vec<_> = file
+        .songs(&Custom::default())
+        .into_iter()
+        .map(Rc::new)
+        .collect();
     let after = |sheet: &str| {
         let file = recording(&TAGS, sheet);
-        let now = songs.iter().map(|song| song.in_file(&file));
+        let now = songs
+            .iter()
+            .map(|song| song.in_file(&file, &Custom::default()));
         now.map(|song| (song.number().unwrap(), value(&song, Field::Title)))
             .collect::<Vec<_>>()
     };
@@ -244,22 +253,22 @@ fn a_missing_playlist_song_keeps_its_interval_until_it_returns() {
         SHEET.replace("TRACK 03 AUDIO", "TRACK 03 AUDIO\nTITLE \"Slow Signal\""),
     ] {
         let file = recording(&TAGS, &sheet);
-        let middle = Rc::new(file.songs().remove(1));
+        let middle = Rc::new(file.songs(&Custom::default()).remove(1));
         let (first, rest) = sheet.split_once("TRACK 02 AUDIO").unwrap();
         let (_, last) = rest.split_once("TRACK 03").unwrap();
         let fewer = recording(&TAGS, &format!("{first}TRACK 03{last}"));
         let mut song = Rc::clone(&middle);
         for _ in 0..2 {
-            song = song.in_file(&fewer);
+            song = song.in_file(&fewer, &Custom::default());
             assert_eq!(song.listed(), middle.listed());
         }
 
-        let back = song.in_file(&file);
+        let back = song.in_file(&file, &Custom::default());
         assert_eq!(back.listed(), middle.listed());
         if sheet == SHEET {
             let later = recording(&TAGS, &sheet.replace("05:12:36", "06:00:00"));
-            let back = song.in_file(&later);
-            assert_eq!(back.listed(), later.songs()[1].listed());
+            let back = song.in_file(&later, &Custom::default());
+            assert_eq!(back.listed(), later.songs(&Custom::default())[1].listed());
         }
     }
 }
@@ -370,7 +379,12 @@ fn a_list_follows_the_songs_of_a_file() {
         crate::library::Files::new(&[root], rows.iter().cloned(), Custom::default())
     };
     let change = |old: &Rc<Entry>, new: &Rc<Entry>| {
-        let songs = |file: &Entry| file.songs().into_iter().map(Rc::new).collect();
+        let songs = |file: &Entry| {
+            file.songs(&Custom::default())
+                .into_iter()
+                .map(Rc::new)
+                .collect()
+        };
         Change {
             old: Rc::clone(old),
             new: Rc::clone(new),
@@ -431,12 +445,12 @@ fn a_playlist_needs_saving_when_the_number_or_either_border_changes() {
         entry,
     };
     let mut playlist = Playlist::new(Custom::default());
-    let middle = recording(&TAGS, SHEET).songs().remove(1);
+    let middle = recording(&TAGS, SHEET).songs(&Custom::default()).remove(1);
     playlist.add([song(Rc::new(middle))]);
     let mut changed = |sheet: &str| {
         let file = song(recording(&TAGS, sheet));
         let revision = playlist.revision();
-        playlist.update(&[(file.path(), file)]);
+        playlist.update(&[(file.path(), file)], &Custom::default());
         playlist.revision() != revision
     };
     let renamed = SHEET.replace("Slow Signal", "Signal");
@@ -463,7 +477,11 @@ fn a_playlist_keeps_songs_while_their_file_changes() {
         entry: Rc::clone(entry),
     };
     let file = recording(&TAGS, SHEET);
-    let songs: Vec<_> = file.songs().into_iter().map(Rc::new).collect();
+    let songs: Vec<_> = file
+        .songs(&Custom::default())
+        .into_iter()
+        .map(Rc::new)
+        .collect();
     let mut playlist = Playlist::new(Custom::default());
     playlist.add([&songs[2], &file, &songs[0]].map(song));
     assert_eq!(
@@ -500,7 +518,10 @@ fn a_playlist_keeps_songs_while_their_file_changes() {
     let mut moved = Entry::clone(&recording(&TAGS, sheet));
     moved.path = "Live/Sessions.flac".into();
     let moved = song(&Rc::new(moved));
-    playlist.update(&[("/music/Live/Harbor Sessions.flac".into(), moved.clone())]);
+    playlist.update(
+        &[("/music/Live/Harbor Sessions.flac".into(), moved.clone())],
+        &Custom::default(),
+    );
     // It has no third one now, but that part of the recording is still there.
     assert_eq!(
         titles(&playlist),
@@ -533,7 +554,7 @@ fn a_computed_column_has_the_own_values_of_a_song_and_outlasts_other_changes() {
     .into();
     let file = recording(&TAGS, SHEET);
     let entries = [Rc::clone(&file)].into_iter();
-    let entries = entries.chain(file.songs().into_iter().map(Rc::new));
+    let entries = entries.chain(file.songs(&Custom::default()).into_iter().map(Rc::new));
     let root = Root {
         id: RootId(1),
         library: MY_LIBRARY,

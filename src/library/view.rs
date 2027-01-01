@@ -161,6 +161,12 @@ impl Playing {
 }
 
 impl Files {
+    /// The tags that these files have columns for, with what they say of the files.
+    #[must_use]
+    pub fn custom(&self) -> &Custom {
+        self.columns.custom()
+    }
+
     /// Show `entries` of the library folders `roots` in these columns, or in the usual ones and those
     /// of custom tags. Entries of other folders are left out, as their paths are unknown.
     ///

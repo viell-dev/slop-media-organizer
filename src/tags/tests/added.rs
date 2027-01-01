@@ -503,9 +503,9 @@ fn every_key_of_other_programs_is_read_and_follows_an_edit() {
                     "{name}: {field:?} {owner:?}"
                 );
                 owners.push((name, field));
-                // A favorite has no second value to change it to.
+                // A favorite has no second value to change it to, and a list of subtracks is none.
                 let text = key.usage != Use::Ignore && !key.is_binary();
-                if Some(name) == own || !text || field == Favorite {
+                if Some(name) == own || !text || matches!(field, Favorite | Subtracks) {
                     continue;
                 }
                 // Barred splits need a matching artist. The split tests exercise each one

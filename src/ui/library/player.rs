@@ -960,8 +960,9 @@ impl PlayerBar {
             && let Some((_, song)) = files.iter().find(|(old, _)| *old == path)
             && (song.path() == path || !played.song.is_other_than(song))
         {
-            played.song = played.song.in_file(song);
-            played.recording = Recording::of(&played.song);
+            let custom = self.playlist.custom();
+            played.song = played.song.in_file(song, &custom);
+            played.recording = Recording::of(&played.song, &custom);
         } else {
             return;
         }
@@ -1062,7 +1063,7 @@ impl PlayerBar {
             number: 0,
             listed,
             song: song.clone(),
-            recording: Recording::of(song),
+            recording: Recording::of(song, &self.playlist.custom()),
             state: State::Playing,
             position: Duration::ZERO,
             since: None,

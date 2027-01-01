@@ -13,6 +13,7 @@ mod listed;
 mod new_list;
 mod plan;
 mod sheet;
+mod taken;
 
 use std::{cmp::Ordering, time::Duration};
 
@@ -23,17 +24,18 @@ pub use beside::{Beside, SheetStamp};
 pub use chapters::{Change as ChapterChange, Kind as ChapterKind};
 pub use check::{Mismatch, check, differ};
 pub use draft::{Draft, MOST, place_text, read_place};
-pub use found::{Found, Key, Source, find};
-pub(crate) use found::{is_chapter, is_source};
+pub use found::{Found, Key, Source, find, in_tags};
+pub(crate) use found::{Stored, all_keys, is_chapter, is_source, keys};
 pub use helium::read as read_helium;
 pub(crate) use listed::of_songs;
 pub use listed::{Identity, KeptSong, Listed, list, same_songs};
-pub(crate) use new_list::{Arranged, SheetChange, arrange, is_writable};
+pub(crate) use new_list::{Arranged, SheetChange, arrange, destination};
 pub use new_list::{InTags, Known, NewList, Places};
 pub(crate) use plan::kept_in_new;
 pub use plan::{KeptSongs, Rewritten, SongEdits, is_none, kept_after};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet, leave_out, name_file};
 pub use sheet::{Sheet, Unusable};
+pub(crate) use taken::{Taken, lines, take};
 
 /// A place in a recording, in the units that it was stored in. CUE sheets count in 1/75 of a second,
 /// which is no whole number of milliseconds.

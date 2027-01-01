@@ -1593,6 +1593,15 @@ fn writes_pictures() -> String {
     )
 }
 
+/// What **Read and remove** means for a list of subtracks.
+fn moves_subtracks() -> String {
+    tr!(
+        // Translators: {usage} is Read and remove. "It" means a field in files that lists subtracks.
+        "{usage}: a save stores its subtracks in another place, and takes it out of the file.",
+        usage = Use::Take.title()
+    )
+}
+
 /// What the app does with the listed fields of a tag.
 fn rule(
     field: Field,
@@ -1606,6 +1615,11 @@ fn rule(
     }
     let shown = if field == Field::Pictures {
         tr!("The tag has the pictures of all these fields.")
+    } else if field == Field::Subtracks {
+        tr!(
+            "The subtracks come from the first of these that a file has: the CUE file beside it, a \
+             CUE sheet in its tags, its chapters, the list of Helium."
+        )
     } else if field.split().is_some() {
         tr!("Each list uses the first field with a value.")
     } else {
@@ -1620,14 +1634,17 @@ fn rule(
             usage = translation::find(DEFAULT)
         ));
     }
-    rule.extend(Use::ALL.into_iter().filter(used).map(|usage| {
-        if (field, usage) == (Field::Pictures, Use::Write) {
-            // Nothing else is written there, such as to keep several fields in step.
-            writes_pictures()
-        } else {
-            about_use(usage)
-        }
-    }));
+    rule.extend(
+        Use::ALL
+            .into_iter()
+            .filter(used)
+            .map(|usage| match (field, usage) {
+                // Nothing else is written there, such as to keep several fields in step.
+                (Field::Pictures, Use::Write) => writes_pictures(),
+                (Field::Subtracks, Use::Take) => moves_subtracks(),
+                _ => about_use(usage),
+            }),
+    );
     if keys.iter().any(|key| key.catch_all()) {
         rule.push(
             // Translators: “Any other” is in the name of a field, such as PRIV (any other). An
@@ -1776,5 +1793,23 @@ mod tests {
         assert!(text.contains(&about_use(Use::Ignore)), "{text}");
         assert!(text.starts_with("The tag has the pictures of all these fields."));
         assert!(!text.contains("binary data"), "{text}");
+    }
+
+    #[test]
+    fn the_rule_for_subtracks_says_which_list_counts() {
+        let custom = Custom::default();
+        let keys: Vec<_> = custom.keys(Field::Subtracks).collect();
+        let text = rule(Field::Subtracks, None, &keys, &custom, false);
+        assert!(
+            text.starts_with("The subtracks come from the first"),
+            "{text}"
+        );
+        assert!(text.contains(&about_use(Use::Update)), "{text}");
+        let keys = keys.into_iter().map(|key| key.clone().with(Use::Take));
+        let keys: Vec<_> = keys.collect();
+        let keys: Vec<_> = keys.iter().collect();
+        let text = rule(Field::Subtracks, None, &keys, &custom, false);
+        assert!(text.contains(&moves_subtracks()), "{text}");
+        assert!(!text.contains(&about_use(Use::Take)), "{text}");
     }
 }

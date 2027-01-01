@@ -65,12 +65,12 @@ impl Within {
 impl Entry {
     /// The songs within this recording, in the order in which they are heard.
     #[must_use]
-    pub fn songs(&self) -> Vec<Self> {
+    pub fn songs(&self, custom: &Custom) -> Vec<Self> {
         let Some(info) = self.content.info().filter(|_| self.within.is_none()) else {
             return Vec::new();
         };
         let length = Duration::from_millis(info.duration_ms);
-        let songs = subtracks::list(&info.tags, info.sheet.as_deref(), length);
+        let songs = subtracks::list(info.in_file(custom), info.sheet.as_deref(), length);
         let (kept, _) = subtracks::of_songs(self.kept.songs(), &songs);
         let file = Arc::new(self.kept.clone());
         let songs = songs.into_iter().zip(kept).map(|(song, kept)| Self {
@@ -89,10 +89,10 @@ impl Entry {
         songs.collect()
     }
 
-    fn mismatch(&self) -> Option<Mismatch> {
+    fn mismatch(&self, custom: &Custom) -> Option<Mismatch> {
         let info = self.content.info().filter(|_| self.within.is_none())?;
         let length = Duration::from_millis(info.duration_ms);
-        subtracks::check(&info.tags, info.sheet.as_deref(), length)
+        subtracks::check(info.in_file(custom), info.sheet.as_deref(), length)
     }
 
     /// Which of the songs within its file this is, if it is not the file.
@@ -118,7 +118,7 @@ impl Entry {
     /// What this one is in a new state of its file: the file itself, or the same song. If the file
     /// has no such song now, it still is the same part of it.
     #[must_use]
-    pub fn in_file(self: &Rc<Self>, file: &Rc<Self>) -> Rc<Self> {
+    pub fn in_file(self: &Rc<Self>, file: &Rc<Self>, custom: &Custom) -> Rc<Self> {
         let Some(within) = &self.within else {
             return Rc::clone(file);
         };
@@ -126,7 +126,7 @@ impl Entry {
         let previous = if self.id == self.id.file() {
             Vec::new()
         } else {
-            self.file().songs()
+            self.file().songs(custom)
         };
         let mut before: Vec<_> = previous.iter().filter_map(Self::listed).collect();
         // After a refresh the number can already belong to another song. Keep that song in
@@ -138,7 +138,7 @@ impl Entry {
                 before.push(&within.song);
                 before.len() - 1
             });
-        let mut songs = file.songs();
+        let mut songs = file.songs(custom);
         let same = same_songs(
             &before.into_iter().map(Listed::identity).collect::<Vec<_>>(),
             &songs
@@ -190,10 +190,10 @@ impl Entry {
     /// Whether there is a place for a field, be it in the library or in what lists the songs of a
     /// file. A file itself says so once it is saved.
     #[must_use]
-    pub fn has_place(&self, field: Field) -> bool {
+    pub fn has_place(&self, field: Field, custom: &Custom) -> bool {
         let listed = |info: &Info| {
             let length = Duration::from_millis(info.duration_ms);
-            let mut found = subtracks::find(&info.tags, info.sheet.as_deref(), length);
+            let mut found = subtracks::find(info.in_file(custom), info.sheet.as_deref(), length);
             found
                 .next()
                 .is_some_and(|found| found.source.has_place(field))
@@ -230,22 +230,40 @@ pub(super) fn rows(
 /// The songs of the recordings among some files.
 #[derive(Debug, Default)]
 pub struct Songs {
-    songs: HashMap<FileId, Vec<Rc<Entry>>>,
+    /// Which lists of songs count.
+    custom: Custom,
+    by_file: HashMap<FileId, Vec<Rc<Entry>>>,
     mismatches: HashMap<FileId, Mismatch>,
 }
 
 impl Songs {
+    /// Those of no file so far, by the lists that these definitions let count.
+    #[must_use]
+    pub fn new(custom: Custom) -> Self {
+        Self {
+            custom,
+            ..Self::default()
+        }
+    }
+
+    /// The definitions that say which lists count.
+    #[must_use]
+    pub fn custom(&self) -> &Custom {
+        &self.custom
+    }
+
     /// Find the songs of a file that is new or has changed, and return those that it had.
     pub fn learn(&mut self, file: &Entry) -> Vec<Rc<Entry>> {
-        match file.mismatch() {
+        match file.mismatch(&self.custom) {
             Some(mismatch) => self.mismatches.insert(file.id, mismatch),
             None => self.mismatches.remove(&file.id),
         };
-        let songs: Vec<_> = file.songs().into_iter().map(Rc::new).collect();
+        let songs = file.songs(&self.custom).into_iter();
+        let songs: Vec<_> = songs.map(Rc::new).collect();
         let old = if songs.is_empty() {
-            self.songs.remove(&file.id)
+            self.by_file.remove(&file.id)
         } else {
-            self.songs.insert(file.id, songs)
+            self.by_file.insert(file.id, songs)
         };
         old.unwrap_or_default()
     }
@@ -259,7 +277,7 @@ impl Songs {
     /// The songs in a file, in the order in which they are heard.
     #[must_use]
     pub fn of(&self, file: FileId) -> &[Rc<Entry>] {
-        self.songs.get(&file).map_or(&[], Vec::as_slice)
+        self.by_file.get(&file).map_or(&[], Vec::as_slice)
     }
 
     /// The rows that a file has in a list for which a `test` holds: with all of its songs `below` it,

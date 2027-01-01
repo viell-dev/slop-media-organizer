@@ -60,7 +60,7 @@ impl Selection {
                 let file = selected(id);
                 let folder = Rc::clone(&file.folder);
                 // Those outside the search results have no record.
-                let within = file.entry.songs().into_iter();
+                let within = file.entry.songs(files.custom()).into_iter();
                 let numbered = |song: Entry| Some((song.within.as_ref()?.song.number, song));
                 let mut within: HashMap<_, _> = within.filter_map(numbered).collect();
                 songs.push(file);
@@ -84,8 +84,8 @@ impl Selection {
 }
 
 /// A file with all songs within it.
-fn whole(file: &Entry) -> Opened {
-    let songs = file.songs().into_iter();
+fn whole(file: &Entry, custom: &Custom) -> Opened {
+    let songs = file.songs(custom).into_iter();
     let songs = songs.filter_map(|song| Some(song.within?.song));
     Opened {
         file: true,
@@ -118,7 +118,7 @@ impl Library {
                 let (_, opened) = &mut selected[place];
                 match &song.entry.within {
                     None if include_songs => {
-                        *opened = whole(&song.entry);
+                        *opened = whole(&song.entry, files.custom());
                         opened.expanded = grid.is_expanded(record).unwrap_or_default();
                     }
                     None => opened.file = true,
@@ -276,6 +276,7 @@ impl Library {
         };
         let closed = self.when_closed(selection);
         let parent = window.upcast_ref();
+        let files = (files, self.settings.borrow().subtracks_beside);
         let dialog = dialog::open(parent, calculation, files, &self.custom_tags, show, closed);
         self.opened(&dialog);
     }

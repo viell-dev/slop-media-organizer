@@ -71,8 +71,8 @@ pub(super) struct SubtrackEditor {
     /// Whether that was about what was typed last.
     rejected: Cell<bool>,
     pause: gtk::Button,
-    /// Where to save the list: in the tags, beside the file, and whether that of Helium stays.
-    pub(super) places: [gtk::CheckButton; 3],
+    /// Where to save the list: in the tags, and beside the file.
+    pub(super) places: [gtk::CheckButton; 2],
     pub(super) note: gtk::Label,
     actions: gio::SimpleActionGroup,
     pub(super) save: gio::SimpleAction,
@@ -104,7 +104,7 @@ struct Read {
     differ: bool,
     /// Where the window has started to save it.
     offered: Places,
-    possible: [Result<(), &'static str>; 3],
+    possible: [Result<(), &'static str>; 2],
     /// What a list in its tags is.
     in_tags: Option<InTags>,
     /// The artist of the whole file.
@@ -198,7 +198,6 @@ impl SubtrackEditor {
             places: [
                 check(tr!("_Tags of the audio file")),
                 check(tr!("CUE _file beside it")),
-                check(tr!("Keep the list of _Helium as it is")),
             ],
             note: label(&["dim-label"]),
             actions: gio::SimpleActionGroup::new(),
@@ -280,7 +279,6 @@ impl SubtrackEditor {
             places.append(place);
         }
         places.set_hexpand(true);
-        self.places[2].set_visible(false);
         self.note.set_wrap(true);
         let editor = Rc::downgrade(self);
         self.cancel.connect_clicked(glib::clone!(
@@ -541,24 +539,22 @@ impl SubtrackEditor {
     ) {
         let length = data.properties.duration();
         let known = Known::new(data, sheet);
-        let found = subtracks::find(&data.tags, sheet, length).next();
+        let found = subtracks::find(data.in_file(), sheet, length).next();
         let starts = found.iter().flat_map(|found| &found.songs.songs);
         let starts: Vec<_> = starts.map(|song| song.start).collect();
         let places = known.places;
         let possible = Places::possible(data, sheet);
         let mut offered = places;
-        let [can_tags, can_beside, _] = possible.map(|possible| possible.is_ok());
+        let [can_tags, can_beside] = possible.map(|possible| possible.is_ok());
         if !places.beside && (!places.tags || !can_tags) {
             // Also with a list of Helium, which other programs do not know, and with one that the
             // app cannot change, before which a sheet comes.
             offered.beside = can_beside && (prefers_beside || !can_tags);
             offered.tags = places.tags || can_tags && !offered.beside;
         }
-        let [tags, beside, helium] = &self.places;
+        let [tags, beside] = &self.places;
         tags.set_active(offered.tags);
         beside.set_active(offered.beside);
-        helium.set_active(offered.helium);
-        helium.set_visible(places.helium);
         for (check, possible) in self.places.iter().zip(possible) {
             check.set_tooltip_text(possible.err());
         }
@@ -570,7 +566,7 @@ impl SubtrackEditor {
         state.read = Some(Read {
             draft: Draft::new(known.songs.clone(), &starts, length, kept.songs()),
             known,
-            differ: subtracks::differ(&data.tags, sheet, length),
+            differ: subtracks::differ(data.in_file(), sheet, length),
             offered,
             possible,
             in_tags: InTags::of(data).ok(),
@@ -681,12 +677,8 @@ impl SubtrackEditor {
     }
 
     fn wanted(&self) -> Places {
-        let [tags, beside, helium] = [0, 1, 2].map(|place| self.places[place].is_active());
-        Places {
-            tags,
-            beside,
-            helium,
-        }
+        let [tags, beside] = [0, 1].map(|place| self.places[place].is_active());
+        Places { tags, beside }
     }
 
     /// Whether the user has changed anything.
@@ -1131,10 +1123,9 @@ impl SubtrackEditor {
         let wanted = self.wanted();
         self.lock(true);
         Rc::clone(&self).read(kept).await;
-        let [tags, beside, helium] = &self.places;
+        let [tags, beside] = &self.places;
         tags.set_active(wanted.tags);
         beside.set_active(wanted.beside);
-        helium.set_active(wanted.helium);
         if let Some(read) = &mut self.state.borrow_mut().read {
             read.differ = true;
         }
@@ -1263,8 +1254,12 @@ fn note(read: &Read, wanted: Places) -> String {
     if read.known.places.beside && had && !keeps(wanted.beside) {
         notes.push(sheet_goes(&read.sheet, read.away));
     }
-    if read.known.places.tags && had && !keeps(wanted.tags) {
+    if (read.known.places.tags || read.known.sheet_goes) && had && !keeps(wanted.tags) {
         notes.push(tr!("The subtracks in the tags are removed.").to_owned());
+    }
+    if divides && (read.draft.is_changed() || read.differ || wanted != read.known.places) {
+        let starts = (0..read.draft.count()).map(|song| read.draft.start(song));
+        notes.extend(read.known.helium_note(starts).map(str::to_owned));
     }
     notes.join(" ")
 }

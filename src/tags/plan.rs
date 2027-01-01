@@ -215,6 +215,8 @@ struct Stays {
     keys: Vec<(Location, String)>,
     /// The tags that have their values there. The library can take those.
     fields: Vec<Field>,
+    /// The lists of subtracks there, which nothing else has.
+    lists: Vec<Found>,
     pictures: Vec<Stuck>,
     /// Whether the user has edited the file.
     edited: bool,
@@ -306,6 +308,10 @@ impl<'a> Planner<'a> {
     /// Store the values of a tag in each of its fields that a save writes, or with `None` only take
     /// out what is to be removed. Whether the user has `edited` them says if they are apart.
     fn store(&mut self, field: Field, values: Option<&[String]>, edited: bool) {
+        if field == Field::Subtracks {
+            self.remove_lists();
+            return;
+        }
         let slots = self.file.custom.slots(field);
         let listed = slots
             .iter()
@@ -431,7 +437,7 @@ impl<'a> Planner<'a> {
         }
         for work in self.works.iter_mut().filter(|work| work.usage.writes()) {
             let keys = work.items.keys().filter(|key| {
-                // No tag has the list of the songs in a recording, but the app uses it.
+                // No tag has the chapters of a recording, but the app uses them.
                 file.custom.owners(work.kind, key).next().is_none()
                     && !subtracks::is_source(work.kind.location(), key)
             });
@@ -442,6 +448,10 @@ impl<'a> Planner<'a> {
     /// Store this list of the songs in the recording as the first text under a key, where others
     /// stay, or take out all that are there.
     fn list_songs(&mut self, key: &Key, text: Option<&str>) {
+        let usage = self.file.list_use(key.location, &key.name);
+        if !(usage.writes() || usage == Use::Take && text.is_none()) {
+            return;
+        }
         let mut works = self.works.iter_mut();
         let work = works.find(|work| work.kind.location() == key.location && work.usage.writes());
         if let Some(work) = work {
@@ -449,6 +459,21 @@ impl<'a> Planner<'a> {
             let first = text.map(str::to_owned).into_iter();
             let texts = first.chain(others.filter(|_| text.is_some()));
             work.set(&key.name, texts.collect());
+        }
+    }
+
+    /// Take out the lists of subtracks that are to be removed. Those that are to be read as well only
+    /// go once their songs are listed elsewhere.
+    fn remove_lists(&mut self) {
+        for stored in subtracks::all_keys(self.file) {
+            let mut works = self.works.iter_mut();
+            let key = stored.source.key().filter(|_| stored.usage == Use::Remove);
+            if let Some(key) = key
+                && let Some(work) = works.find(|work| work.kind.location() == key.location)
+                && work.usage.writes()
+            {
+                work.set(&key.name, Vec::new());
+            }
         }
     }
 
@@ -632,6 +657,32 @@ impl Stays {
             self.locations.insert(key.location);
         }
         true
+    }
+
+    /// Leave the lists of subtracks that are to be read and removed, except for these, whose songs
+    /// are listed elsewhere by then.
+    fn keep_lists(&mut self, file: InFile<'_>, songs: &[(&Key, Option<&str>)]) {
+        for stored in subtracks::all_keys(file).filter(|stored| stored.usage == Use::Take) {
+            let Some(key) = stored.source.key() else {
+                continue;
+            };
+            let lines = subtracks::lines(&stored, file.custom);
+            let moves = songs
+                .iter()
+                .any(|(moved, text)| *moved == key && text.is_none());
+            let Some((kind, _)) = file.tags.get(key.location) else {
+                continue;
+            };
+            if moves || lines.is_empty() {
+                continue;
+            }
+            if file.custom.rules().of(file.format, key.location) == Use::Take {
+                self.locations.insert(key.location);
+            }
+            let name = file.custom.display_name(Field::Subtracks);
+            self.lists
+                .push(found(kind, Some(Field::Subtracks), name, &lines));
+        }
     }
 }
 
@@ -926,6 +977,7 @@ pub(crate) fn plan_with(
         edited: !edits.is_empty() || others.pictures.is_some(),
         ..Stays::default()
     };
+    stays.keep_lists(file, others.songs);
     let (planner, lists) = loop {
         let mut planner = Planner::new(file, stays);
         planner.run(&values, &fields);
@@ -1196,7 +1248,10 @@ impl Planner<'_> {
             ))
         });
         let mut plan = Plan {
-            stays: stays.chain(self.data.iter().cloned()).collect(),
+            stays: stays
+                .chain(self.data.iter().cloned())
+                .chain(self.stays.lists.iter().cloned())
+                .collect(),
             stuck: self.stays.pictures.clone(),
             ..Plan::default()
         };
@@ -1235,6 +1290,18 @@ impl Planner<'_> {
         plan
     }
 
+    /// What a list of subtracks under a key has, if there is one. One that moves is listed by what
+    /// moves it.
+    fn lines_of_list(&self, kind: TagKind, key: &str) -> Option<Vec<String>> {
+        let list = self.file.list_of_subtracks(kind, key)?;
+        let moves = list.usage == Use::Take;
+        Some(if moves {
+            Vec::new()
+        } else {
+            subtracks::lines(&list, self.file.custom)
+        })
+    }
+
     /// What goes with one kind of metadata, and no tag has in the file `after` the save.
     fn lost(&self, work: &Work<'_>, values: &Values<'_>, after: &Tags) -> Vec<Found> {
         let Some((kind, items)) = work.before else {
@@ -1264,6 +1331,12 @@ impl Planner<'_> {
             texts.retain(|text| !text.is_empty());
             let original = converted_key(key, kind);
             let mut owners = self.file.custom.owners(kind, &original).peekable();
+            if let Some(lines) = self.lines_of_list(kind, key) {
+                let goes = (removed || work.edited(&now)) && stays.is_empty();
+                let lines = lines.iter().filter(|_| goes).map(String::as_str);
+                add(Some(Field::Subtracks), &lines.collect::<Vec<_>>());
+                continue;
+            }
             // Musicians can go into the credits, and from there with another edit.
             let merged = musicians::merge(key, kind, work.kind);
             if !removed && !merged && !work.edited(&now) && !work.attached(key) {

@@ -1,9 +1,9 @@
 //! The field of Helium Music Manager for the songs in a recording. It has only the length of each
 //! song, in whole seconds.
 
-use std::{collections::BTreeMap, fmt::Write as _, ops::Range};
+use std::{collections::BTreeMap, fmt::Write as _, ops::Range, time::Duration};
 
-use super::{Position, Song, Songs, put};
+use super::{Placed, Position, Song, Songs, put};
 use crate::tags::{Field, Fields, SEPARATOR};
 use crate::tr_mark;
 
@@ -24,7 +24,7 @@ const TAGS: [(&str, Field, bool); 8] = [
 pub fn read(text: &str) -> Option<Songs> {
     let mut songs = Vec::new();
     let mut start = 0_u64;
-    for (number, track) in (1..).zip(elements(text, "Track")) {
+    for (number, track) in (1..).zip(elements(text, TRACK)) {
         let mut values = Fields::new();
         for (name, field, is_number) in TAGS {
             // It writes a zero for a number that is not known.
@@ -38,7 +38,7 @@ pub fn read(text: &str) -> Option<Songs> {
             start: Position::millis(start.checked_mul(1000)?),
             values,
         });
-        let length = elements(track, "SongLength").next()?;
+        let length = elements(track, LENGTH).next()?;
         let length: u64 = length.trim().parse().ok().filter(|&length| length > 0)?;
         start = start.checked_add(length)?;
     }
@@ -70,7 +70,7 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
                 value => escaped(value),
             };
             let before = usize::try_from(*number).unwrap_or(0).checked_sub(1);
-            let song = before.and_then(|before| places(&text, "Track").nth(before));
+            let song = before.and_then(|before| places(&text, TRACK).nth(before));
             let Some(song) = song else {
                 continue;
             };
@@ -83,6 +83,111 @@ pub(crate) fn edit(text: &str, edits: &BTreeMap<u32, Fields>) -> String {
         }
     }
     text
+}
+
+/// The elements of a song that say how long it is, and of the list around it.
+const LENGTH: &str = "SongLength";
+const TRACK: &str = "Track";
+
+/// Whether the field can have songs that start there: the first one at the start, and each in
+/// another second.
+pub(crate) fn has_room(starts: impl Iterator<Item = Position>) -> bool {
+    let starts: Vec<_> = starts.map(seconds).collect();
+    starts.first() == Some(&0) && starts.is_sorted_by(|one, next| one < next)
+}
+
+/// The nearest whole second.
+fn seconds(place: Position) -> u64 {
+    let place = place.time();
+    place.as_secs() + u64::from(place.subsec_millis() >= 500)
+}
+
+/// Give a recording of this `length` other songs. Those that the field has already keep everything
+/// that it says about them. `None` if it has [no room](has_room) for them.
+///
+/// `text` is one that can be read.
+pub(crate) fn arrange(text: &str, songs: &[Placed], length: Duration) -> Option<String> {
+    let starts = || songs.iter().map(|song| song.start);
+    if !has_room(starts()) {
+        return None;
+    }
+    let (open, close) = (TRACK.len() + 2, TRACK.len() + 3);
+    let tracks = places(text, TRACK).map(|track| track.start - open..track.end + close);
+    let tracks: Vec<_> = tracks.collect();
+    let [first, second, ..] = &tracks[..] else {
+        return None;
+    };
+    let empty = emptied(&text[first.clone()]);
+    let end = Position::millis(u64::try_from(length.as_millis()).ok()?);
+    let ends = starts().skip(1).chain([end]).map(seconds);
+    let songs = songs.iter().zip(ends).map(|(song, end)| {
+        let was = song.place_before().and_then(|was| tracks.get(was));
+        let mut track = was.map_or_else(|| empty.clone(), |was| text[was.clone()].to_owned());
+        let length = end.saturating_sub(seconds(song.start)).max(1);
+        let place = places(&track, LENGTH).next()?;
+        track.replace_range(place, &length.to_string());
+        Some(track)
+    });
+    let songs: Vec<_> = songs.collect::<Option<_>>()?;
+    let last = tracks.last()?;
+    let songs = songs.join(&text[first.end..second.start]);
+    Some(format!(
+        "{}{songs}{}",
+        &text[..first.start],
+        &text[last.end..]
+    ))
+}
+
+/// A song with the same elements that says nothing yet.
+fn emptied(track: &str) -> String {
+    let mut empty = String::with_capacity(track.len());
+    let mut rest = track.strip_prefix("<Track>").unwrap_or(track);
+    empty.push_str(&track[..track.len() - rest.len()]);
+    while let Some((name, content)) = element(rest) {
+        let value = &rest[content.clone()];
+        let known = TAGS.iter().find(|(known, ..)| *known == name);
+        let is_number = known.is_none_or(|(.., is_number)| *is_number)
+            && !value.is_empty()
+            && value.bytes().all(|digit| digit.is_ascii_digit());
+        empty.push_str(&rest[..content.start]);
+        empty.push_str(if is_number { "0" } else { "" });
+        rest = &rest[content.end..];
+    }
+    empty + rest
+}
+
+/// The name of the first element, and where its content is.
+fn element(text: &str) -> Option<(&str, Range<usize>)> {
+    let mut at = 0;
+    loop {
+        let open = at + text[at..].find('<')? + 1;
+        let end = open + text[open..].find('>')?;
+        // It can have attributes, and be closed already.
+        let tag = &text[open..end];
+        let name = tag.split_whitespace().next().unwrap_or_default();
+        let close = text[end..].find(&format!("</{name}>"));
+        if let Some(length) = close.filter(|_| !tag.ends_with('/')) {
+            return Some((name, end + 1..end + length));
+        }
+        at = end;
+    }
+}
+
+/// What the songs have that is no value of a tag here, each as a line for the user.
+pub(crate) fn unknown(text: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (number, track) in (1..).zip(elements(text, TRACK)) {
+        let mut rest = track;
+        while let Some((name, content)) = element(rest) {
+            let value = plain(&rest[content.clone()]);
+            let is_known = name == LENGTH || TAGS.iter().any(|(known, ..)| *known == name);
+            if !is_known && !matches!(value.trim(), "" | "0") {
+                lines.push(format!("{number}. {name}: {}", value.trim()));
+            }
+            rest = &rest[content.end..];
+        }
+    }
+    lines
 }
 
 /// Whether the field has an element for a field of a song.
@@ -187,6 +292,32 @@ mod tests {
         <SongLength>242</SongLength>\n<Rating>0</Rating>\n</Track>\n<Track>\n\
         <Artist></Artist>\n<Title>R&D; &unknown;</Title>\n<SongLength>61</SongLength>\n\
         </Track>\n</Tracks>";
+
+    #[test]
+    fn new_songs_have_the_same_elements_and_say_nothing() {
+        let text = TWO.replacen(
+            "<BPM>",
+            "<Mark kind=\"a\">x</Mark>\n<Gap/>\n<Note>A&amp;B</Note>\n<BPM>",
+            1,
+        );
+        let place = |start, was| Placed {
+            start: Position::millis(start),
+            was,
+        };
+        let songs = [place(0, None), place(9_600, Some(2))];
+        let now = arrange(&text, &songs, Duration::from_secs(50)).unwrap();
+        let empty = "<Track>\n<Artist></Artist>\n<RecordingYear>0</RecordingYear>\n<Title></Title>\n\
+            <CurrentCD>0</CurrentCD>\n<Mark kind=\"a\"></Mark>\n<Gap/>\n<Note></Note>\n<BPM>0</BPM>\n\
+            <SongLength>10</SongLength>\n<Rating>0</Rating>\n</Track>";
+        let (_, second) = TWO.split_once("</Track>\n").unwrap();
+        let expected = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Tracks>\n{empty}\n{}",
+            second.replace("61", "40")
+        );
+        assert_eq!(now, expected);
+        assert_eq!(unknown(&text), ["1. Mark: x", "1. Note: A&B"]);
+        assert_eq!(unknown(&now), [""; 0]);
+    }
 
     #[test]
     fn songs_start_where_the_ones_before_end() {

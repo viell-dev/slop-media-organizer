@@ -8,7 +8,7 @@ use super::{
     date, musicians,
     text::{self, has_value, texts},
 };
-use crate::tr_count;
+use crate::{subtracks, tr_count};
 
 /// The metadata of a file, with the definitions that say what it means.
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +52,19 @@ pub(super) const fn within(metadata: Use, key: Use) -> Use {
     }
 }
 
+#[cfg(test)]
+impl<'a> InFile<'a> {
+    /// A FLAC file with these tags and the definitions at the start.
+    pub(crate) fn plain(tags: &'a Tags) -> Self {
+        static CUSTOM: std::sync::LazyLock<Custom> = std::sync::LazyLock::new(Custom::default);
+        Self {
+            format: Format::Flac,
+            tags,
+            custom: &CUSTOM,
+        }
+    }
+}
+
 impl<'a> InFile<'a> {
     /// What the app does with a key in files of this format.
     pub(super) fn usage(self, key: &NativeKey) -> Use {
@@ -60,6 +73,43 @@ impl<'a> InFile<'a> {
         }
         let metadata = self.custom.rules().of(self.format, key.location);
         within(metadata, key.usage)
+    }
+
+    /// What the app does with a list of subtracks under this name. That of the tag can have another
+    /// case.
+    pub(crate) fn list_use(self, location: Location, name: &str) -> Use {
+        let chosen = |name| self.custom.list_use(location, name);
+        let mut names = subtracks::keys(location).filter(|known| known.eq_ignore_ascii_case(name));
+        let chosen = chosen(name).or_else(|| chosen(names.next()?));
+        let metadata = self.custom.rules().of(self.format, location);
+        match within(metadata, chosen.unwrap_or(Use::Update)) {
+            // No list is added to a file only as it can have one.
+            Use::Write | Use::Update if self.format.writes(location) => Use::Update,
+            Use::Write | Use::Update => Use::Read,
+            usage => usage,
+        }
+    }
+
+    /// The list of subtracks under a key, unless another tag has that.
+    pub(super) fn list_of_subtracks(
+        self,
+        kind: TagKind,
+        key: &str,
+    ) -> Option<subtracks::Stored<'a>> {
+        let mut owners = self.custom.owners(kind, key);
+        if owners.any(|(field, _)| field != Field::Subtracks) {
+            return None;
+        }
+        subtracks::all_keys(self).find(|stored| {
+            let stored = stored.source.key();
+            stored.is_some_and(|stored| stored.location == kind.location() && *stored.name == *key)
+        })
+    }
+
+    /// Whether the settings let a save write a tag into such a file, and the app can.
+    pub(crate) fn writes(self, location: Location) -> bool {
+        let usage = self.custom.rules().of(self.format, location);
+        usage.writes() && self.format.writes(location)
     }
 
     /// What the file has under a key of a field.
@@ -141,6 +191,14 @@ impl<'a> InFile<'a> {
                             count
                         ));
                     }
+                } else if field == Field::Subtracks {
+                    let list = subtracks::all_keys(self).find(|list| {
+                        let same = |name: &str| name.eq_ignore_ascii_case(&key.name);
+                        let list = list.source.key();
+                        list.is_some_and(|list| list.location == key.location && same(&list.name))
+                    });
+                    values =
+                        list.map_or_else(Vec::new, |list| subtracks::lines(&list, self.custom));
                 } else if matches!(slot.form, Form::Rating(_)) {
                     // Show it on its own scale, with the play count that can be beside it.
                     values = owned(&texts(kind, items, &key.name));
@@ -271,12 +329,15 @@ impl<'a> InFile<'a> {
 }
 
 /// The first key of a field that has values, given what is `stored` under each, with those. Another
-/// date can [say more](date::says_more) than the first one.
+/// date can [say more](date::says_more) than the first one. Lists of subtracks are no values.
 pub(super) fn first<'a, 'b>(
     file: InFile<'a>,
     field: Field,
     stored: impl Fn(&Slot) -> Vec<Cow<'b, str>>,
 ) -> Option<(&'a Slot, Vec<Cow<'b, str>>)> {
+    if field == Field::Subtracks {
+        return None;
+    }
     let mut written: Option<(&Slot, Vec<Cow<'b, str>>)> = None;
     let mut only_read = None;
     for slot in file.custom.slots(field) {

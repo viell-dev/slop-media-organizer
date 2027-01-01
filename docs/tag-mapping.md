@@ -89,6 +89,13 @@ Set the field to **Read and remove**. The next save of a file takes the field ou
 goes to the other fields of the tag. With **Remove**, the field goes with its value, and the
 value does not count from the moment you apply the setting.
 
+### Lists of subtracks from another program
+
+The tag **Subtracks** has the fields in which programs store where the songs of a long recording
+start. Its subtracks have rows of their own, so it is not a column, and the order of its fields does
+not matter. [Choose what happens to lists in the tags](./subtracks.md#choose-what-happens-to-lists-in-the-tags)
+says what each choice does with them, and how to convert them.
+
 ### No pictures in the files
 
 1. Select **Pictures** in the list.

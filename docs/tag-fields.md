@@ -351,6 +351,18 @@ The words of the song.
 - MP4: `©lyr` atom
 - Windows Media: `WM/Lyrics`
 
+#### Subtracks
+
+[Where the songs of a recording start](./subtracks.md), with their titles and artists. It has no
+column. A CUE sheet is in `CUESHEET`, and the list of Helium Music Manager in the others.
+
+- ID3: also `TXXX:CUESHEET`, `TXXX:#Helium2 MixTag`
+- Vorbis comment: also `CUESHEET`, `H2_SUBTRACKS`
+- APE: also `CUESHEET`, `H2_Subtracks`
+- MP4: also `CUESHEET`, `sutr` atom
+- Windows Media: also `CUESHEET`, `H2/Subtracks`
+- RIFF INFO: also `SBTR`
+
 #### Pictures
 
 The cover and other pictures in the file.

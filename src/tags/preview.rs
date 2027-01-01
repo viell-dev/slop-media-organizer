@@ -3,7 +3,7 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use super::{
-    Field, Fields, InFile, Items, Kept, Metadata, Plan, TagKind,
+    Field, Fields, InFile, Items, Kept, Metadata, Plan, TagKind, Use,
     custom::{Form, Slot},
     kept::{WRITABLE, marked_names, valid},
     musicians, pictures,
@@ -71,6 +71,13 @@ pub enum SaveChange {
     Mp4Genre,
     /// Change the same subtracks in these other lists, too.
     Subtracks(Vec<&'static str>),
+    /// Take out a list of subtracks, as another one has them by then.
+    MoveSubtracks {
+        /// The list that goes.
+        from: &'static str,
+        /// The one that has them.
+        to: &'static str,
+    },
     /// Replace the values of one field.
     Field {
         /// Kind of metadata containing the field.
@@ -342,9 +349,27 @@ fn fields(
         return;
     }
     // The songs in the list have cells of their own, and the text of all of it helps nobody.
-    let lists_songs = subtracks::is_source(kind.location(), key);
-    if lists_songs && owners.peek().is_none() && !before.is_empty() && !after.is_empty() {
-        return;
+    let is_list = owners
+        .peek()
+        .is_none_or(|(field, _)| *field == Field::Subtracks);
+    if is_list && subtracks::is_source(kind.location(), key) {
+        if !after.is_empty() {
+            return;
+        }
+        if let Some(list) = file.list_of_subtracks(kind, key) {
+            // One that moves is listed by what moves it.
+            if list.usage != Use::Take {
+                let name = file.custom.display_name(Field::Subtracks);
+                changes.push(SaveChange::Field {
+                    kind,
+                    key: key.to_owned(),
+                    tag: Some((Field::Subtracks, name.to_owned())),
+                    before: subtracks::lines(&list, file.custom),
+                    after: Vec::new(),
+                });
+            }
+            return;
+        }
     }
     let mut push = |field: Option<Field>, before: &[Cow<'_, str>], after: &[Cow<'_, str>]| {
         if removed && retained(saved, field, key, before) {
