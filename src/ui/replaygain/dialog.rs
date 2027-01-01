@@ -95,7 +95,7 @@ struct Run {
 pub(in crate::ui) fn open(
     parent: &gtk::Window,
     calculation: Calculation,
-    (files, subtracks_beside): (Vec<File>, bool),
+    files: Vec<File>,
     custom_tags: &Rc<CustomTags>,
     show: impl Fn(Vec<RecordId>) + 'static,
     closed: impl FnOnce(Versions) + 'static,
@@ -124,8 +124,9 @@ pub(in crate::ui) fn open(
     let commit = gtk::Button::with_label(tr!("Calculate and Save"));
     commit.set_sensitive(false);
     let cancel = dialog::button_row(&window, &content, &commit);
-    let (records, indexed) = editor::records(files, custom_tags.current());
-    let records = records.with_subtracks_beside(subtracks_beside);
+    // Nothing here says that a list of subtracks would move or go.
+    let custom = custom_tags.current().leaving_lists();
+    let (records, indexed) = editor::records(files, custom);
     let run = Rc::new(Run {
         window: window.downgrade(),
         calculation,
@@ -476,7 +477,7 @@ impl Run {
         let (loading, receiver) = {
             let grid = self.grid.borrow();
             let records = grid.source::<Records>().expect("the grid has the files");
-            editor::load(records, self.custom_tags.current())
+            editor::load(records, self.custom_tags.current().leaving_lists())
         };
         let total = self.indexed.len();
         let mut done = 0;

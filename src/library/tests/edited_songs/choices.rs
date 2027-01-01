@@ -265,6 +265,92 @@ fn a_list_that_goes_leaves_its_values_or_says_what_is_lost() {
     );
 }
 
+/// A rating in the player and the calculation of `ReplayGain` from the library save without
+/// **Info**. So they leave each list for the next save in the editor, which names what is lost.
+#[test]
+fn a_save_that_nobody_sees_before_leaves_the_lists() {
+    let helium = HELIUM.replacen("<Rating>0<", "<Rating>4<", 1);
+    let files = ["a.flac"];
+    let mut in_id3 = Custom::default();
+    let mut rules = in_id3.rules().clone();
+    rules.choose_foreign(Use::Take);
+    in_id3.set_rules(rules);
+    let in_tags = |key, usage| (Location::Vorbis, key, chosen(&[(key, usage)]));
+    for (location, key, custom) in [
+        in_tags("H2_SUBTRACKS", Use::Take),
+        in_tags("H2_SUBTRACKS", Use::Remove),
+        in_tags("CUESHEET", Use::Take),
+        (Location::Id3, "TXXX:#Helium2 MixTag", in_id3),
+    ] {
+        let is_sheet = key == "CUESHEET";
+        let text = if is_sheet { SHEET } else { &helium };
+        let dir = KINDS[0].folder(&[]);
+        let path = dir.path().join("a.flac");
+        if location == Location::Id3 {
+            let value = [b"\0#Helium2 MixTag\0", text.as_bytes()].concat();
+            let size = u32::try_from(value.len()).unwrap();
+            let all = size + 10;
+            let all = [all >> 21, all >> 14, all >> 7, all]
+                .map(|part| u8::try_from(part & 0x7f).unwrap());
+            let frame = [b"TXXX", &size.to_be_bytes()[..], &[0, 0], &value].concat();
+            let sound = fs::read(&path).unwrap();
+            fs::write(&path, [b"ID3\x03\0\0", &all[..], &frame, &sound].concat()).unwrap();
+        } else {
+            put(&path, location, key, text);
+        }
+        let mut open = Open::from_library(dir, &files);
+        open.set_custom(custom.clone());
+        let index = open.dir.path().join("index");
+        let mut file = Store::open(&index).unwrap().entries().unwrap().remove(0);
+        let mut edited = Edited {
+            file: file.id,
+            path: path.clone(),
+            versions: vec![Version::at(&path).unwrap()],
+        };
+        let counts = titles(&open).len() == 2;
+        let mut rate = |song: Option<usize>, rating: &str| {
+            let songs = file.songs(&custom);
+            let edits = Fields::from([(Rating, vec![rating.to_owned()])]);
+            let entry = song.map_or(&file, |song| &songs[song]);
+            let saved = save_in_file(index.clone(), entry, edited.clone(), &edits, &custom);
+            (file, edited) = saved.unwrap();
+            assert_eq!(stored(&path, location, key).as_deref(), Some(text), "{key}");
+            assert!(!path.with_extension("cue").exists());
+        };
+        rate(None, "2");
+        if counts {
+            rate(Some(1), "3");
+        }
+        let data = read(&path, &Custom::default()).unwrap();
+        assert_eq!(data.fields[&Rating], ["2"], "{key}");
+
+        let mut open = again(open, &files, custom.leaving_lists());
+        open.edit(0, Field::ReplayGainTrackGain, "-3.00 dB");
+        if is_sheet {
+            open.edit(2, Field::ReplayGainTrackGain, "-6.00 dB");
+        }
+        assert_eq!(open.save(), [true], "{key}");
+        let now = stored(&path, location, key).unwrap();
+        assert_eq!(now.contains("-6.00 dB"), is_sheet, "{now}");
+        assert!(is_sheet || now == text, "{now}");
+
+        // The next save in the editor does what was chosen, and says what goes.
+        let mut open = again(open, &files, custom);
+        open.records().review(iter::empty());
+        assert_eq!(open.records().other_count(), 1, "{key}");
+        assert_eq!(details(&open).concat().contains("1. Rating: 4"), !is_sheet);
+        assert_eq!(open.save(), [true]);
+        assert_eq!(stored(&path, location, key), None, "{key}");
+        if counts {
+            assert_eq!(titles(&open), ["Tidewater", "Slow Signal"]);
+            assert_eq!(open.value(2, Rating), "3", "{key}");
+        }
+        if is_sheet {
+            assert_eq!(open.value(2, Field::ReplayGainTrackGain), "-6.00 dB");
+        }
+    }
+}
+
 /// A field can have several texts, of which only the first one counts.
 #[test]
 fn all_lists_in_a_field_go_with_it() {

@@ -248,13 +248,7 @@ fn the_songs_of_a_sheet_that_cannot_be_read_stay() {
                 versions: vec![Version::at(&open.files[0]).unwrap()],
             };
             let edits = Fields::from([(Rating, vec!["2".to_owned()])]);
-            save_in_file(
-                index.clone(),
-                entry,
-                edited,
-                &edits,
-                (&Custom::default(), false),
-            )
+            save_in_file(index.clone(), entry, edited, &edits, &Custom::default())
         };
         assert_eq!(
             rate(&file.songs(&Custom::default())[0]).unwrap_err(),
@@ -1173,7 +1167,7 @@ fn a_song_is_rated_without_an_editor() {
             versions: vec![Version::at(&path).unwrap()],
         };
         let edits = Fields::from([(Rating, vec![rating.to_owned()])]);
-        (file, _) = save_in_file(index.clone(), song, edited, &edits, (&custom, false)).unwrap();
+        (file, _) = save_in_file(index.clone(), song, edited, &edits, &custom).unwrap();
     }
     let ratings = file.songs(&Custom::default());
     let ratings = ratings
@@ -1193,7 +1187,7 @@ fn a_song_is_rated_without_an_editor() {
         versions: vec![Version::at(&path).unwrap()],
     };
     let edits = Fields::from([(Rating, vec!["1".to_owned()])]);
-    let refused = save_in_file(index, &outside, edited, &edits, (&custom, false));
+    let refused = save_in_file(index, &outside, edited, &edits, &custom);
     assert!(refused.unwrap_err().contains("no place"));
 }
 

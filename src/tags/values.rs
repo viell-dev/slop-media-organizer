@@ -82,7 +82,12 @@ impl<'a> InFile<'a> {
         let mut names = subtracks::keys(location).filter(|known| known.eq_ignore_ascii_case(name));
         let chosen = chosen(name).or_else(|| chosen(names.next()?));
         let metadata = self.custom.rules().of(self.format, location);
-        match within(metadata, chosen.unwrap_or(Use::Update)) {
+        let usage = match within(metadata, chosen.unwrap_or(Use::Update)) {
+            Use::Take if self.custom.leaves_lists() => Use::Update,
+            Use::Remove if self.custom.leaves_lists() => Use::Ignore,
+            usage => usage,
+        };
+        match usage {
             // No list is added to a file only as it can have one.
             Use::Write | Use::Update if self.format.writes(location) => Use::Update,
             Use::Write | Use::Update => Use::Read,

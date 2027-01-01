@@ -276,7 +276,6 @@ impl Library {
         };
         let closed = self.when_closed(selection);
         let parent = window.upcast_ref();
-        let files = (files, self.settings.borrow().subtracks_beside);
         let dialog = dialog::open(parent, calculation, files, &self.custom_tags, show, closed);
         self.opened(&dialog);
     }

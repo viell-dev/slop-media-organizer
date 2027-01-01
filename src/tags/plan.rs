@@ -662,10 +662,14 @@ impl Stays {
     /// Leave the lists of subtracks that are to be read and removed, except for these, whose songs
     /// are listed elsewhere by then.
     fn keep_lists(&mut self, file: InFile<'_>, songs: &[(&Key, Option<&str>)]) {
-        for stored in subtracks::all_keys(file).filter(|stored| stored.usage == Use::Take) {
+        for stored in subtracks::all_keys(file) {
+            let is_taken = stored.usage == Use::Take;
             let Some(key) = stored.source.key() else {
                 continue;
             };
+            if !is_taken && !file.custom.leaves_lists() {
+                continue;
+            }
             let lines = subtracks::lines(&stored, file.custom);
             let moves = songs
                 .iter()
@@ -679,9 +683,11 @@ impl Stays {
             if file.custom.rules().of(file.format, key.location) == Use::Take {
                 self.locations.insert(key.location);
             }
-            let name = file.custom.display_name(Field::Subtracks);
-            self.lists
-                .push(found(kind, Some(Field::Subtracks), name, &lines));
+            if is_taken {
+                let name = file.custom.display_name(Field::Subtracks);
+                let list = found(kind, Some(Field::Subtracks), name, &lines);
+                self.lists.push(list);
+            }
         }
     }
 }
