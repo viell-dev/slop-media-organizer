@@ -381,7 +381,7 @@ fn reads_first(library: &Library, dir: &Path) {
     let dialog = dialog::open(
         window.upcast_ref(),
         Calculation::Tracks,
-        (files.into(), false),
+        files.into(),
         &library.custom_tags,
         |_| {},
         move |versions| closed.set(Some(versions.len())),
@@ -404,7 +404,7 @@ fn open(library: &Library, calculation: Calculation, files: &[PathBuf]) -> gtk::
     let dialog = dialog::open(
         window.upcast_ref(),
         calculation,
-        (files, false),
+        files,
         custom_tags,
         |_| {},
         |_| {},

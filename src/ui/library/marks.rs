@@ -219,10 +219,8 @@ impl Library {
         let entry = song.entry.as_ref().clone();
         let custom = self.custom_tags.current();
         let database = self.custom_tags.database().to_owned();
-        let beside = self.settings.borrow().subtracks_beside;
-        let saving = gio::spawn_blocking(move || {
-            save_in_file(database, &entry, file, &fields, (&custom, beside))
-        });
+        let saving =
+            gio::spawn_blocking(move || save_in_file(database, &entry, file, &fields, &custom));
         let (entry, file) = saving.await.expect("saving a file does not panic")?;
         self.player.marks.saved(&file);
         let song = Song {

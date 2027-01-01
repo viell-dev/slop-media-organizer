@@ -785,8 +785,8 @@ fn save_together(
 
 /// Save values in a file without an editor, by the same rules, or in the list of songs if `entry` is
 /// one within a file. `edited` says where the file is and which versions it has had so far. Returns
-/// both as they are afterwards, with the entry of the whole file. A list of its songs that is to go
-/// from the tags rather goes `beside` the file, if that is set.
+/// both as they are afterwards, with the entry of the whole file. No list of its songs moves or goes,
+/// as nothing says so before.
 ///
 /// # Errors
 ///
@@ -800,8 +800,9 @@ pub fn save_in_file(
     entry: &Entry,
     edited: Edited,
     edits: &Fields,
-    (custom, beside): (&Custom, bool),
+    custom: &Custom,
 ) -> Result<(Entry, Edited), String> {
+    let custom = &custom.leaving_lists();
     let record = RecordId(0);
     let song = entry.within.as_ref().map(|within| within.song.clone());
     let (mut entry, read) = current(&database, entry, &edited, custom)?;
@@ -824,7 +825,6 @@ pub fn save_in_file(
     let mut records = Records::new(PathBuf::new(), vec![path.clone()], custom.clone())
         .with_library(vec![indexed.then(|| entry.kept.clone())])
         .with_versions(vec![versions])
-        .with_subtracks_beside(beside)
         .with_songs(vec![opened]);
     records.set_sheet(record, sheet.map(|sheet| *sheet));
     records.set(record, Ok(read));
@@ -977,7 +977,7 @@ mod tests {
                 entry,
                 file.clone(),
                 &edits.collect(),
-                (&custom, false),
+                &custom,
             )
         };
         let song = listed(&path, &custom);
@@ -1003,13 +1003,7 @@ mod tests {
         let custom = Custom::default();
         let edits = Fields::from([(Rating, vec!["4".to_owned()])]);
         let save = |(entry, file): &(Entry, Edited)| {
-            save_in_file(
-                PathBuf::new(),
-                entry,
-                file.clone(),
-                &edits,
-                (&custom, false),
-            )
+            save_in_file(PathBuf::new(), entry, file.clone(), &edits, &custom)
         };
         let unlisted = listed(&path, &custom);
         let mut indexed = unlisted.clone();
@@ -1079,13 +1073,7 @@ mod tests {
         let mut save = |field, value: &[&str]| {
             let values = value.iter().map(|&value| value.to_owned()).collect();
             let edits = Fields::from([(field, values)]);
-            let saved = save_in_file(
-                database.clone(),
-                &song.0,
-                song.1.clone(),
-                &edits,
-                (&custom, false),
-            );
+            let saved = save_in_file(database.clone(), &song.0, song.1.clone(), &edits, &custom);
             song = saved.unwrap();
             assert_eq!(
                 store.kept(&[song.0.id]).unwrap(),

@@ -598,6 +598,8 @@ struct Definitions {
     order: Vec<Field>,
     hidden: BTreeSet<Field>,
     rules: Rules,
+    /// Whether a save [leaves](Custom::leaving_lists) the lists of subtracks where they are.
+    lists_stay: bool,
     /// The keys of every field, which follow from the definitions.
     slots: BTreeMap<Field, Vec<Slot>>,
 }
@@ -614,6 +616,7 @@ impl Definitions {
                 .filter(|f| f.starts_hidden() && f.has_column())
                 .collect(),
             rules: Rules::default(),
+            lists_stay: false,
             slots: BTreeMap::new(),
         };
         definitions.list();
@@ -999,6 +1002,20 @@ impl Custom {
             Use::Take if field != Field::Subtracks => Use::Read,
             usage => usage,
         })
+    }
+
+    /// The same for a save that the user does not see beforehand, such as that of a rating in the
+    /// player. It takes no list of subtracks out of a file: one that is to be read and removed is
+    /// updated, and one that is to be removed is ignored.
+    #[must_use]
+    pub fn leaving_lists(&self) -> Self {
+        let mut custom = self.clone();
+        Arc::make_mut(&mut custom.0).lists_stay = true;
+        custom
+    }
+
+    pub(super) fn leaves_lists(&self) -> bool {
+        self.0.lists_stay
     }
 
     /// Whether the same lists of subtracks count with other definitions.

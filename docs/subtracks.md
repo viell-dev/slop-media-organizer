@@ -126,6 +126,9 @@ Tag**, and set each field to one of these:
   you apply the setting.
 - **Ignore** leaves the field in the file, and its subtracks do not count.
 
+Only a save in the tag editor or in **Edit Subtracks** moves or removes a list. The heart and the
+stars of the player and **Calculate ReplayGain** leave it in the file.
+
 The fields do not have **Read and write**, as you choose the places of a new list under **Save
 in**. Chapters and the `.cue` file beside a file are not among the fields. They always count.
 
