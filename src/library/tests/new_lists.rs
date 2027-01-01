@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod helium;
+mod xml_lists;
 
 const SHEET: &str = "REM COMMENT \"ExactAudioCopy v1.6\"\r\nPERFORMER \"Nora Vale\"\r\n\
     FILE \"Harbor Sessions.wav\" WAVE\r\n  \

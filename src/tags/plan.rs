@@ -462,6 +462,45 @@ impl<'a> Planner<'a> {
         }
     }
 
+    /// Some programs read only ID3 once a WAV file has that tag. Give it the XML list in
+    /// RIFF INFO too, but never start a save or create a tag just for this.
+    fn copy_wav_list(&mut self) {
+        const MIX: &str = "TXXX:#Helium2 MixTag";
+        if !matches!(self.file.format, Format::Wav | Format::Rf64 | Format::Bw64) {
+            return;
+        }
+        let updates = |location, name| {
+            self.file.list_use(location, name) == Use::Update
+                && self
+                    .file
+                    .custom
+                    .keys(Field::Subtracks)
+                    .any(|key| key.is(location, name) && key.usage == Use::Update)
+        };
+        if !updates(Location::Riff, "SBTR") || !updates(Location::Id3, MIX) {
+            return;
+        }
+        let Some(riff) = self.work(Location::Riff) else {
+            return;
+        };
+        let Some(&text) = riff.texts("SBTR").first() else {
+            return;
+        };
+        if subtracks::read_helium(text).is_none() {
+            return;
+        }
+        let text = text.to_owned();
+        let mut works = self.works.iter_mut();
+        if let Some(id3) = works.find(|work| work.kind.location() == Location::Id3)
+            && id3.usage.writes()
+            && !id3.items.keys().any(|key| key.eq_ignore_ascii_case(MIX))
+            && !id3.edited(MIX)
+            && id3.after().is_some()
+        {
+            id3.set(MIX, vec![text]);
+        }
+    }
+
     /// Take out the lists of subtracks that are to be removed. Those that are to be read as well only
     /// go once their songs are listed elsewhere.
     fn remove_lists(&mut self) {
@@ -984,7 +1023,7 @@ pub(crate) fn plan_with(
         ..Stays::default()
     };
     stays.keep_lists(file, others.songs);
-    let (planner, lists) = loop {
+    let (mut planner, lists) = loop {
         let mut planner = Planner::new(file, stays);
         planner.run(&values, &fields);
         for (key, text) in others.songs {
@@ -1242,7 +1281,7 @@ impl Planner<'_> {
             .collect()
     }
 
-    fn finish(&self, values: &Values<'_>) -> Plan {
+    fn finish(&mut self, values: &Values<'_>) -> Plan {
         let stays = self.stays.fields.iter().filter_map(|&field| {
             let (slot, values) = self.file.source(field)?;
             let (kind, _) = self.file.tags.get(slot.key.location)?;
@@ -1264,6 +1303,7 @@ impl Planner<'_> {
         if !self.works.iter().any(Work::changes) {
             return plan;
         }
+        self.copy_wav_list();
         plan.after = self.works.iter().filter_map(Work::after).collect();
         plan.after.chapters.clone_from(&self.file.tags.chapters);
         for work in self.works.iter().filter(|work| work.changes()) {

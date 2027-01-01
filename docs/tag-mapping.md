@@ -49,7 +49,9 @@ only count if that one is empty or missing.
 
 The choices are [the same six](./metadata.md#the-six-choices) as for a whole kind of metadata, and
 do the same with one field: **Read and write** adds the field to files that do not have it, **Read
-and update** does not, and with **Read and remove**, the value goes to the fields that stay.
+and update** only changes a field that is there, with [one exception for
+subtracks](./subtracks.md#choose-what-happens-to-lists-in-the-tags). With **Read and remove**, the
+value goes to the fields that stay.
 
 A save stores the value that you see in every field of the tag that is written or updated. So
 the fields of one tag never contradict each other after a save.

@@ -19,6 +19,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The app now finds subtracks in M4A files whose `sutr` field has no type and in WavPack files whose
+  last subtrack has no length. In WAV, RF64 and BW64 files, a save also copies the list from RIFF
+  INFO to ID3v2 when needed, so that programs that read ID3v2 first still find it
+  ([#743](https://github.com/viell-dev/slop-media-organizer/issues/743)).
 - On Windows, **Delete Permanently** also deletes read-only files on a network drive. They stayed with
   "Access is denied", while those on other drives went
   ([#734](https://github.com/viell-dev/slop-media-organizer/issues/734)).

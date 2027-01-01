@@ -131,6 +131,10 @@ Tag**, and set each field to one of these:
   you apply the setting.
 - **Ignore** leaves the field in the file, and its subtracks do not count.
 
+Some programs read only ID3v2 if a WAV, RF64 or BW64 file has it. So if a save changes the file and
+it has ID3v2 afterwards, the app also copies the XML list in `SBTR` to `TXXX:#Helium2 MixTag` if it
+is missing there. Both fields must be set to **Read and update**.
+
 For a field you add, the app looks at the text in each file. It can read a CUE sheet or an XML list
 in the format of `H2_SUBTRACKS`. Anything else stays as it is unless you choose **Remove**. With
 **Read and remove**, the warning button tells you which field stays, even for a list of one song or

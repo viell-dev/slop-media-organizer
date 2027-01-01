@@ -19,7 +19,7 @@ const TAGS: [(&str, Field, bool); 8] = [
     ("ISRC", Field::Isrc, false),
 ];
 
-/// Read the songs, or nothing if the text has no two of them with a length.
+/// Read at least two songs. The last can have no length, as it goes to the end of the file.
 #[must_use]
 pub fn read(text: &str) -> Option<Songs> {
     parse(text).filter(|list| list.songs.len() > 1)
@@ -29,7 +29,8 @@ pub fn read(text: &str) -> Option<Songs> {
 pub(super) fn parse(text: &str) -> Option<Songs> {
     let mut songs = Vec::new();
     let mut start = 0_u64;
-    for (number, track) in (1..).zip(elements(text, TRACK)) {
+    let mut tracks = (1..).zip(elements(text, TRACK)).peekable();
+    while let Some((number, track)) = tracks.next() {
         let mut values = Fields::new();
         for (name, field, is_number) in TAGS {
             // It writes a zero for a number that is not known.
@@ -43,7 +44,12 @@ pub(super) fn parse(text: &str) -> Option<Songs> {
             start: Position::millis(start.checked_mul(1000)?),
             values,
         });
-        let length = elements(track, LENGTH).next()?;
+        let Some(length) = elements(track, LENGTH).next() else {
+            if tracks.peek().is_some() || track.contains("<SongLength") {
+                return None;
+            }
+            break;
+        };
         let length: u64 = length.trim().parse().ok().filter(|&length| length > 0)?;
         start = start.checked_add(length)?;
     }
@@ -133,11 +139,18 @@ pub(crate) fn arrange(text: &str, songs: &[Placed], length: Duration) -> Option<
         let was = song.place_before().and_then(|was| tracks.get(was));
         let mut track = was.map_or_else(|| empty.clone(), |was| text[was.clone()].to_owned());
         let length = end.saturating_sub(seconds(song.start)).max(1);
-        let place = places(&track, LENGTH).next()?;
-        track.replace_range(place, &length.to_string());
-        Some(track)
+        let place = places(&track, LENGTH).next();
+        if let Some(place) = place {
+            track.replace_range(place, &length.to_string());
+        } else {
+            // The former last song can now have another after it.
+            let line = if track.contains("\r\n") { "\r\n" } else { "\n" };
+            let element = format!("<SongLength>{length}</SongLength>{line}");
+            track.insert_str(track.len() - close, &element);
+        }
+        track
     });
-    let songs: Vec<_> = songs.collect::<Option<_>>()?;
+    let songs: Vec<_> = songs.collect();
     let last = tracks.last()?;
     let songs = songs.join(&text[first.end..second.start]);
     Some(format!(
@@ -401,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn without_all_lengths_there_are_no_songs() {
+    fn a_missing_start_or_a_bad_length_leaves_no_list() {
         for (from, to) in [
             ("<SongLength>242</SongLength>", ""),
             ("242", "0"),

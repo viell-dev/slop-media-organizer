@@ -670,7 +670,7 @@ fn mp4_ident(key: &str) -> Option<AtomIdent<'static>> {
 
 /// The text of one value of an atom. Pictures and data of other types have none.
 fn mp4_text(key: &str, data: &AtomData) -> Option<String> {
-    let sort_orders = ["sonm", "soar", "soal", "soaa", "soco"];
+    let text_atoms = ["sonm", "soar", "soal", "soaa", "soco", "sutr"];
     match data {
         AtomData::UTF8(text) | AtomData::UTF16(text) => Some(text.clone()),
         AtomData::SignedInteger(n) => Some(n.to_string()),
@@ -679,12 +679,12 @@ fn mp4_text(key: &str, data: &AtomData) -> Option<String> {
             Some(u64::from_be_bytes(data.as_slice().try_into().ok()?).to_string())
         }
         AtomData::Bool(set) if key == FLAG || key == "pgap" => Some(u8::from(*set).to_string()),
-        // Some programs store a sort order without its type. Those atoms hold nothing but text. In
-        // others the missing type can stand for binary data.
+        // Sort orders and XML lists can be text without a type. In other atoms a missing type
+        // can stand for binary data.
         AtomData::Unknown {
             code: DataType::Reserved,
             data,
-        } if sort_orders.contains(&key) => str::from_utf8(data).ok().map(str::to_owned),
+        } if text_atoms.contains(&key) => str::from_utf8(data).ok().map(str::to_owned),
         _ => None,
     }
 }
@@ -695,8 +695,7 @@ fn replace_mp4(tag: &mut Ilst, key: &str, texts: &[String]) {
         return;
     };
     let text = texts.first().map_or("", String::as_str);
-    let old = tag.get(&id).and_then(|atom| atom.data().next().cloned());
-    drop(tag.remove(&id));
+    let old = tag.remove(&id).next();
     if MP4_PAIRS.contains(&key) {
         let (number, total) = text.split_once('/').unwrap_or((text, ""));
         let [number, total] = [number, total].map(|text| text.parse().unwrap_or(0));
@@ -724,9 +723,22 @@ fn replace_mp4(tag: &mut Ilst, key: &str, texts: &[String]) {
             code: DataType::BeSignedInteger,
             data: text.parse().unwrap_or(0_i16).to_be_bytes().to_vec(),
         }]
+    } else if key == "sutr" {
+        // Keep the type of each list, including an unspecified one.
+        let mut types = old.iter().flat_map(Atom::data).map(AtomData::data_type);
+        let lists = texts.iter().map(|text| {
+            let code = types.next().unwrap_or(DataType::Utf8);
+            let data = match code {
+                DataType::Reserved => text.as_bytes().to_vec(),
+                DataType::Utf16 => text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+                _ => return AtomData::UTF8(text.clone()),
+            };
+            AtomData::Unknown { code, data }
+        });
+        lists.collect()
     } else {
         // Other programs can expect a number where the atom had one.
-        let number = |text: &str| match old {
+        let number = |text: &str| match old.as_ref().and_then(|atom| atom.data().next()) {
             Some(AtomData::SignedInteger(_)) => text.parse().ok().map(AtomData::SignedInteger),
             Some(AtomData::UnsignedInteger(_)) => text.parse().ok().map(AtomData::UnsignedInteger),
             _ => None,
