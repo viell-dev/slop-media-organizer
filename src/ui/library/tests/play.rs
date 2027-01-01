@@ -569,7 +569,10 @@ fn now_playing(library: &Library) {
     // In a wide panel, the cover ends before the middle, so that what is below it stays in view.
     let shown = widgets::<gtk::ScrolledWindow>(&panel.widget)[0].height();
     let height = panel.cover.measure(gtk::Orientation::Vertical, 5000).0;
-    assert!(height > shown * 2 / 5 && height < shown / 2, "{height} of {shown}");
+    assert!(
+        height > shown * 2 / 5 && height < shown / 2,
+        "{height} of {shown}"
+    );
     assert_eq!(tip(panel, "Long").unwrap(), "Long - Part One (Demo)");
     assert_eq!(tip(panel, "Homogenic").unwrap(), "Homogenic (Deluxe)");
     assert_eq!(tip(panel, "Electronic"), None);
