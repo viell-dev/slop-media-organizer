@@ -1296,18 +1296,6 @@ impl Planner<'_> {
         plan
     }
 
-    /// What a list of subtracks under a key has, if there is one. One that moves is listed by what
-    /// moves it.
-    fn lines_of_list(&self, kind: TagKind, key: &str) -> Option<Vec<String>> {
-        let list = self.file.list_of_subtracks(kind, key)?;
-        let moves = list.usage == Use::Take;
-        Some(if moves {
-            Vec::new()
-        } else {
-            subtracks::lines(&list, self.file.custom)
-        })
-    }
-
     /// What goes with one kind of metadata, and no tag has in the file `after` the save.
     fn lost(&self, work: &Work<'_>, values: &Values<'_>, after: &Tags) -> Vec<Found> {
         let Some((kind, items)) = work.before else {
@@ -1337,10 +1325,8 @@ impl Planner<'_> {
             texts.retain(|text| !text.is_empty());
             let original = converted_key(key, kind);
             let mut owners = self.file.custom.owners(kind, &original).peekable();
-            if let Some(lines) = self.lines_of_list(kind, key) {
-                let goes = (removed || work.edited(&now)) && stays.is_empty();
-                let lines = lines.iter().filter(|_| goes).map(String::as_str);
-                add(Some(Field::Subtracks), &lines.collect::<Vec<_>>());
+            // What compares the lists after the save says what goes with one.
+            if self.file.list_of_subtracks(kind, key).is_some() {
                 continue;
             }
             // Musicians can go into the credits, and from there with another edit.

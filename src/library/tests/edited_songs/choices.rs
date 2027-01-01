@@ -265,6 +265,105 @@ fn a_list_that_goes_leaves_its_values_or_says_what_is_lost() {
     );
 }
 
+/// Each of several lists that go is compared with what the file has in the end, also with what came
+/// from another one of them, and with starts that are not quite the same.
+#[test]
+fn several_lists_that_go_say_what_each_of_them_loses() {
+    let genre = "    REM GENRE Ambient\r\n";
+    assert_eq!(SHEET.matches(genre).count(), 1);
+    let helium = HELIUM.replace(
+        "<Title>Slow&#32;Signal</Title>",
+        "<Title>Slow&#32;Signal</Title>\n<Genre>Jazz</Genre>",
+    );
+    let custom = chosen(&[("CUESHEET", Use::Take), ("H2_SUBTRACKS", Use::Take)]);
+    let started = |start: &str| SHEET.replace("01:00:00", start);
+    for (beside, sheet, helium, typed, expected) in [
+        // The genre of the sheet goes into the one beside the file, which has none.
+        (
+            SHEET.replace(genre, ""),
+            SHEET.to_owned(),
+            &*helium,
+            None,
+            "2. Genre: Jazz",
+        ),
+        (
+            SHEET.replace(genre, ""),
+            SHEET.to_owned(),
+            &helium,
+            Some("Folk"),
+            "",
+        ),
+        // A sheet has steps of 1/75 second, and both starts are in the same second.
+        (
+            SHEET.to_owned(),
+            started("01:00:30"),
+            HELIUM,
+            None,
+            "2. Start: 1:00.400",
+        ),
+        (
+            SHEET.to_owned(),
+            started("01:00:01"),
+            HELIUM,
+            None,
+            "2. Start: 1:00.013",
+        ),
+        (started("01:00:30"), started("01:00:30"), HELIUM, None, ""),
+        // Helium cuts a length to whole seconds, which explains less than one.
+        (started("01:00:74"), started("01:00:74"), HELIUM, None, ""),
+        (started("00:59:40"), started("00:59:40"), HELIUM, None, ""),
+        (
+            started("01:01:10"),
+            started("01:01:10"),
+            HELIUM,
+            None,
+            "2. Start: 1:00.000",
+        ),
+        (
+            started("00:59:10"),
+            started("00:59:10"),
+            HELIUM,
+            None,
+            "2. Start: 1:00.000",
+        ),
+    ] {
+        let dir = KINDS[0].folder(&[("CUESHEET", &sheet), ("H2_SUBTRACKS", helium)]);
+        fs::write(dir.path().join("a.cue"), &beside).unwrap();
+        let mut open = Open::from_library(dir, &["a.flac"]);
+        open.set_custom(custom.clone());
+        if let Some(genre) = typed {
+            open.edit(2, Genre, genre);
+        }
+        open.records().review(open.grid.changes());
+        let told = details(&open).concat();
+        let told = told.trim_start_matches("Subtracks: ");
+        assert_eq!(told, expected, "{beside}");
+        assert_eq!(open.save(), [true]);
+        let path = open.files[0].clone();
+        for key in ["CUESHEET", "H2_SUBTRACKS"] {
+            assert_eq!(stored(&path, Location::Vorbis, key), None);
+        }
+        let open = again(open, &["a.flac"], custom.clone());
+        assert_eq!(open.value(2, Genre), typed.unwrap_or("Ambient"));
+    }
+
+    // One that is only removed has nothing to say either if another one has all of it.
+    for (helium, expected) in [
+        (HELIUM.to_owned(), ""),
+        (
+            HELIUM.replacen("<Rating>0<", "<Rating>4<", 1),
+            "Subtracks: 1. Rating: 4",
+        ),
+    ] {
+        let dir = KINDS[0].folder(&[("CUESHEET", SHEET), ("H2_SUBTRACKS", &helium)]);
+        let mut open = Open::from_library(dir, &["a.flac"]);
+        open.set_custom(chosen(&[("H2_SUBTRACKS", Use::Remove)]));
+        open.records().review(iter::empty());
+        assert_eq!(open.records().other_count(), 1);
+        assert_eq!(details(&open).concat(), expected);
+    }
+}
+
 /// A rating in the player and the calculation of `ReplayGain` from the library save without
 /// **Info**. So they leave each list for the next save in the editor, which names what is lost.
 #[test]

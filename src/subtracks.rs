@@ -35,7 +35,7 @@ pub(crate) use plan::kept_in_new;
 pub use plan::{KeptSongs, Rewritten, SongEdits, is_none, kept_after};
 pub(crate) use sheet::{LARGEST, file_name, is_sheet, leave_out, name_file};
 pub use sheet::{Sheet, Unusable};
-pub(crate) use taken::{Taken, lines, take};
+pub(crate) use taken::{Around, Gone, Taken, lines, take};
 
 /// A place in a recording, in the units that it was stored in. CUE sheets count in 1/75 of a second,
 /// which is no whole number of milliseconds.

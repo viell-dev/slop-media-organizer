@@ -11,8 +11,8 @@ use crate::{
     },
     grid::{Branch, NO_VALUE, RecordId},
     subtracks::{
-        self, Beside, KeptSong, KeptSongs, Listed, NewList, Placed, Places, Rewritten, SheetChange,
-        SongEdits, Source, Taken, is_none, kept_after, same_songs,
+        self, Around, Beside, Found, Gone, KeptSong, KeptSongs, Listed, NewList, Placed, Places,
+        Rewritten, SheetChange, SongEdits, Source, Taken, is_none, kept_after, same_songs,
     },
     tags::{
         self, Custom, Error, Field, Fields, InFile, Kept, LibraryValue, Metadata, Plan, Split, Use,
@@ -189,7 +189,13 @@ impl Entry {
                 pictures: edits.pictures.as_deref(),
                 ..tags::Others::default()
             };
-            let plan = || tags::plan_with(data, &edits.tags, self.kept.as_ref(), &others);
+            let plan = || {
+                let mut plan = tags::plan_with(data, &edits.tags, self.kept.as_ref(), &others)?;
+                let kept = self.kept.as_ref().map_or(&[][..], Kept::songs);
+                let gone = self.gone(data, (&plan, self.sheet.as_ref()), edits, kept);
+                report(&mut plan, data, &gone);
+                Ok(plan)
+            };
             (!leave || edits.of_file()).then(|| plan().map_err(describe))
         };
         if edits.songs.is_empty() {
@@ -238,11 +244,7 @@ impl Entry {
         if edits.songs.contains_key(&GONE_SONG) || !edits.songs.values().all(is_edit) {
             return None;
         }
-        let songs = (1..).zip(&first.songs.songs).map(|(number, song)| Placed {
-            was: Some(number),
-            start: song.start,
-        });
-        let songs: Vec<_> = songs.collect();
+        let songs = placed(&first);
         let kept = self.kept.as_ref();
         if first.usage == Use::Take && matches!(first.source, Source::Helium(_)) {
             let to = subtracks::destination(data, &first, beside, prefers_beside)?;
@@ -283,6 +285,32 @@ impl Entry {
         );
         (!taken.is_empty()).then_some(())?;
         self.plan_songs(data, edits, &all, &taken).ok()
+    }
+
+    /// The lists that leave the tags with a plan for them and for the `sheet` beside the file. All songs
+    /// stay where they are, and the library then has what is `kept` for them.
+    fn gone(
+        &self,
+        data: &Metadata,
+        (plan, sheet): (&Plan, Option<&Beside>),
+        edits: &FileEdits,
+        kept: &[KeptSong],
+    ) -> Vec<Gone> {
+        let Some(tags) = plan.tags() else {
+            return Vec::new();
+        };
+        let (file, length) = (data.in_file(), data.properties.duration());
+        let found = subtracks::find(file, self.sheet.as_ref(), length).next();
+        let around = Around {
+            before: (file, self.sheet.as_ref()),
+            after: (InFile { tags, ..file }, sheet),
+            length,
+            songs: &found.as_ref().map_or_else(Vec::new, placed),
+            typed: (&edits.tags, &edits.songs),
+            shown: &shown(data, self.kept.as_ref(), &edits.tags),
+            kept,
+        };
+        around.gone()
     }
 
     /// What becomes of the songs, and of the file if they are listed in there. `songs` has the edits
@@ -364,7 +392,8 @@ impl Entry {
             return Err(Error::invalid(field, list.reason(field, &value.values)));
         }
         if let Some(plan) = &mut plan {
-            report(plan, data, taken);
+            let gone = self.gone(data, (&*plan, beside), edits, &kept.after);
+            report(plan, data, &gone);
         }
         Ok((
             plan,
@@ -377,6 +406,15 @@ impl Entry {
             },
         ))
     }
+}
+
+/// The songs of a list as they are.
+fn placed(found: &Found) -> Vec<Placed> {
+    let songs = (1..).zip(&found.songs.songs).map(|(number, song)| Placed {
+        was: Some(number),
+        start: song.start,
+    });
+    songs.collect()
 }
 
 impl SongList {

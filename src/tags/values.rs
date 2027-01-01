@@ -96,7 +96,7 @@ impl<'a> InFile<'a> {
     }
 
     /// The list of subtracks under a key, unless another tag has that.
-    pub(super) fn list_of_subtracks(
+    pub(crate) fn list_of_subtracks(
         self,
         kind: TagKind,
         key: &str,

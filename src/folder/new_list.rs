@@ -4,8 +4,8 @@ use std::{ffi::OsStr, iter};
 
 use crate::{
     subtracks::{
-        self, Arranged, Beside, KeptSong, KeptSongs, Listed, NewList, SheetChange, Source, Taken,
-        kept_in_new,
+        self, Around, Arranged, Beside, Gone, KeptSong, KeptSongs, Listed, NewList, SheetChange,
+        Source, Taken, kept_in_new,
     },
     tags::{self, Error, Field, Fields, Found, Kept, Metadata, Plan, pictures},
     tr_mark, translation,
@@ -22,7 +22,7 @@ pub(crate) struct ListPlan {
     /// What becomes of the file, if its tags change.
     pub tags: Option<Plan>,
     pub kept: KeptSongs,
-    /// The lists that go, as the settings say so.
+    /// The lists that move, as the settings say so.
     pub taken: Vec<Taken>,
 }
 
@@ -38,7 +38,7 @@ pub(crate) fn plan_list(
     let known = kept.map_or(&[][..], Kept::songs);
     let length = data.properties.duration();
     let file = shown(data, kept, edits);
-    let mut new = new.clone();
+    let (mut new, typed) = (new.clone(), &new.edits);
     let taken = if new.songs.len() > 1 {
         subtracks::take(
             (data.in_file(), &file),
@@ -93,8 +93,18 @@ pub(crate) fn plan_list(
         let reason = source.and_then(|found| lost(&songs.after, &found.source, data));
         reason.map_or(Ok(()), Err)?;
     }
+    let around = Around {
+        before: (data.in_file(), beside),
+        after: (written, sheet.as_ref()),
+        length,
+        songs: &new.songs,
+        typed: (edits, typed),
+        shown: &file,
+        kept: &songs.after,
+    };
+    let gone = around.gone();
     if let Some(plan) = &mut tags {
-        report(plan, data, &taken);
+        report(plan, data, &gone);
     }
     Ok(ListPlan {
         arranged,
@@ -117,10 +127,10 @@ pub(super) fn shown(data: &Metadata, kept: Option<&Kept>, edits: &Fields) -> Fie
     file
 }
 
-/// Add what goes with the lists that were `taken` to what the file loses.
-pub(super) fn report(plan: &mut Plan, data: &Metadata, taken: &[Taken]) {
-    for Taken { key, lost, .. } in taken.iter().filter(|taken| !taken.lost.is_empty()) {
-        let Some((tag, _)) = data.tags.get(key.location) else {
+/// Add what goes with these lists to what the file loses.
+pub(super) fn report(plan: &mut Plan, data: &Metadata, gone: &[Gone]) {
+    for Gone { source, lost, .. } in gone.iter().filter(|gone| !gone.lost.is_empty()) {
+        let Some((tag, _)) = source.key().and_then(|key| data.tags.get(key.location)) else {
             continue;
         };
         plan.lost.extend(iter::once(Found {
