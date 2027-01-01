@@ -193,30 +193,36 @@ fn reason(error: WIN32_ERROR) -> io::Error {
     io::Error::from_raw_os_error(error.0.cast_signed())
 }
 
+/// Delete a file, or a link to one.
+pub(super) fn remove_file(path: &Path) -> io::Result<()> {
+    remove(path, |path| fs::remove_file(path))
+}
+
 /// Delete an empty folder, but not a link that has taken its place.
 pub(crate) fn remove_folder(path: &Path) -> io::Result<()> {
     // Windows would delete the link.
     if fs::symlink_metadata(path)?.is_symlink() {
         return Err(io::ErrorKind::NotADirectory.into());
     }
-    remove(path)
+    remove(path, |path| fs::remove_dir(path))
 }
 
 /// Delete a symbolic link or a junction, but not what it leads to.
 pub(super) fn remove_link(path: &Path) -> io::Result<()> {
     if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
-        remove(path)
+        remove(path, |path| fs::remove_dir(path))
     } else {
-        fs::remove_file(path)
+        remove_file(path)
     }
 }
 
-/// Delete an empty folder, or a link to a folder.
+/// Delete something with `delete`, also if it is read-only.
 ///
-/// Windows refuses that if it is read-only. For a folder, that protects nothing: Explorer makes each one
-/// with an icon of its own read-only, and deletes it like any other. One that stays gets that back.
-fn remove(path: &Path) -> io::Result<()> {
-    let refused = match fs::remove_dir(path) {
+/// Windows refuses that for a folder, and a network drive for a file as well. For a folder, it protects
+/// nothing: Explorer makes each one with an icon of its own read-only, and deletes it like any other.
+/// What stays gets that back.
+fn remove(path: &Path, delete: impl Fn(&Path) -> io::Result<()>) -> io::Result<()> {
+    let refused = match delete(path) {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => error,
         result => return result,
     };
@@ -231,7 +237,7 @@ fn remove(path: &Path) -> io::Result<()> {
     )]
     changed.set_readonly(false);
     fs::set_permissions(path, changed).map_err(|_| refused)?;
-    fs::remove_dir(path).inspect_err(|_| {
+    delete(path).inspect_err(|_| {
         let _ = fs::set_permissions(path, known);
     })
 }

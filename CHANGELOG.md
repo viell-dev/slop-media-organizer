@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, **Delete Permanently** also deletes read-only files on a network drive. They stayed with
+  "Access is denied", while those on other drives went
+  ([#734](https://github.com/viell-dev/slop-media-organizer/issues/734)).
+
 ## [0.1.0-beta.5] - 2027-01-01
 
 The fifth beta. You choose under **Tag Mapping** what happens to the lists of subtracks that other

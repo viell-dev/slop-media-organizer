@@ -37,6 +37,11 @@ fn reason(error: glib::Error) -> io::Error {
     io::Error::new(kind, error)
 }
 
+/// Delete a file.
+pub(super) fn remove_file(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)
+}
+
 /// Delete an empty folder, but not a link that has taken its place.
 pub(crate) fn remove_folder(path: &Path) -> io::Result<()> {
     fs::remove_dir(path)
