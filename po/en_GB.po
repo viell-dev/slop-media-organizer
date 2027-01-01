@@ -6673,11 +6673,6 @@ msgstr ""
 msgid "Try Again"
 msgstr ""
 
-#. Translators: The edit removes the value.
-#: src/ui/cells/recovery.rs
-msgid "(clear)"
-msgstr ""
-
 #: src/ui/cells/recovery.rs
 msgid "Use the editor for splits, pictures, subtracks and values kept only in the library."
 msgstr ""

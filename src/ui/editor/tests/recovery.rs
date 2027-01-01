@@ -99,7 +99,7 @@ pub(super) fn partial() {
     let saved = fs::read(&a).unwrap();
     let dialog = review(&window);
     assert!(says(&dialog, "1 file saved · 2 files to review"));
-    assert!(says(&dialog, "(clear)") && says(&dialog, "External"));
+    assert!(says(&dialog, "(empty)") && says(&dialog, "External"));
     assert!(!says(&dialog, "a.flac"));
     check(&dialog, "In file").set_active(true);
     select(&dialog, 1);
@@ -124,7 +124,7 @@ pub(super) fn partial() {
     save();
     wait_for(|| view.frame.status.text() == "Saved 0 of 1 · 1 failed");
     let dialog = review(&window);
-    assert!(says(&dialog, "Latest") && says(&dialog, "(clear)"));
+    assert!(says(&dialog, "Latest") && says(&dialog, "(empty)"));
     click(&dialog, "Apply");
     save();
     wait_for(|| !window.is_visible());

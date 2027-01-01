@@ -68,6 +68,7 @@ class TranslationTest(unittest.TestCase):
             ("Return", "Tillbaka"),
             ("keyboard label\4Return", "Retur"),
             ("keyboard label\4Space", "Blanksteg"),
+            ("keyboard label\4Up", "Upp"),
         ]
         file = self.po / "gtk40.mo"
         file.write_bytes(catalog(texts))
@@ -75,7 +76,8 @@ class TranslationTest(unittest.TestCase):
         with file.open("rb") as opened:
             renamed = gettext.GNUTranslations(opened)
         self.assertEqual(renamed.pgettext("keyboard label", "Return"), "Enter")
-        self.assertEqual(renamed.pgettext("keyboard label", "Space"), "Blanksteg")
+        self.assertEqual(renamed.pgettext("keyboard label", "Space"), "Mellanslag")
+        self.assertEqual(renamed.pgettext("keyboard label", "Up"), "Upp")
         self.assertEqual(renamed.gettext("Return"), "Tillbaka")
 
 

@@ -10,7 +10,14 @@ import release_version
 
 PO = release_version.ROOT / "po"
 # Keys for which the app's texts have another name than GTK, which shows them in the menus.
-KEYS = {"sv": {"Return": "Enter", "KP_Enter": "Enter (knappsats)"}}
+KEYS = {
+    "sv": {
+        "Return": "Enter",
+        "KP_Enter": "Enter (knappsats)",
+        "Space": "Mellanslag",
+        "KP_Space": "Mellanslag (knappsats)",
+    },
+}
 
 
 def lines(file):

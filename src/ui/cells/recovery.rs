@@ -234,8 +234,7 @@ impl Review {
             }
             page.append(&heading(&title, "card-title"));
             let mine = if text.is_empty() || text == NO_VALUE {
-                // Translators: The edit removes the value.
-                tr!("(clear)").to_owned()
+                no_value()
             } else {
                 grid.value(cell).into_owned()
             };
@@ -403,10 +402,14 @@ fn comparison(
         return Comparison::Pending;
     }
     let value = if disk.is_empty() {
-        // Translators: There is no value.
-        tr!("(empty)").to_owned()
+        no_value()
     } else {
         printable_string(&disk.join(SEPARATOR))
     };
     Comparison::Conflict(value)
+}
+
+fn no_value() -> String {
+    // Translators: There is no value.
+    tr!("(empty)").to_owned()
 }
