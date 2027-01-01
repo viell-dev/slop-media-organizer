@@ -237,6 +237,13 @@ impl Job {
         plan.is_some_and(|plan| !plan.in_tags && plan.changes_others())
     }
 
+    /// Whether the sheet beside the file changes, or what the library has for the songs in it.
+    fn changes_songs(&self) -> bool {
+        let songs = self.songs.as_ref();
+        let plan = songs.and_then(|songs| songs.plan.as_ref().ok());
+        plan.is_some_and(|plan| plan.sheet.is_some() || plan.kept.changes())
+    }
+
     /// Refuse to save edits of songs if what lists them, or the whole file, is not what it was when
     /// it was read. Writing the sheet beside the file, or only what the library has, would not
     /// notice that about the file, nor writing the file that about the sheet.
@@ -528,8 +535,9 @@ impl Saver {
         }
         let mut tags = None;
         let result = self.save(job, stop, &mut tags);
+        let is_kept = |songs: &SavedSongs| songs.result.is_err() || job.changes_songs();
         if let Err(Failure::Tags(tags::Error::Stopped)) = result
-            && songs.is_none()
+            && !songs.as_ref().is_some_and(is_kept)
         {
             return None;
         }

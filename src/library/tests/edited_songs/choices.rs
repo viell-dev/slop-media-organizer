@@ -483,6 +483,78 @@ fn all_lists_in_a_field_go_with_it() {
     }
 }
 
+/// The file is not done then, and the next save in the same editor does the rest.
+#[test]
+fn a_move_that_ends_halfway_goes_on_with_the_next_save() {
+    let custom = chosen(&[("CUESHEET", Use::Take)]);
+    let start = || {
+        let mut open = Open::from_library(KINDS[0].folder(&[("CUESHEET", SHEET)]), &["a.flac"]);
+        open.set_custom(custom.clone());
+        open
+    };
+    // The song that is edited, and whether the file and its songs have rows.
+    for (song, file, songs) in [
+        (Some(1), true, true),
+        (None, true, true),
+        (None, true, false),
+        (Some(0), false, true),
+    ] {
+        let about = format!("{song:?} {file} {songs}");
+        let mut open = start();
+        open.fill(vec![Some(Kept::default())], |rows| Opened {
+            file,
+            songs: if songs { rows.songs } else { Vec::new() },
+            ..rows
+        });
+        if let Some(row) = song {
+            open.edit(row, Title, "Tide");
+        }
+        let path = open.files[0].clone();
+        let title = if song.is_some() { "Tide" } else { "Tidewater" };
+        let before = fs::read(&path).unwrap();
+        // The second stop is after the sheet was written, so it has nothing to tell.
+        for expected in [&[false][..], &[]] {
+            let stopped = open.save_with(|writer, jobs| {
+                let outcome = writer.write_job(&jobs[0], &custom, &AtomicBool::new(true));
+                outcome.into_iter().collect()
+            });
+            assert_eq!(stopped, expected, "{about}");
+            assert_eq!(fs::read(&path).unwrap(), before, "{about}");
+            let sheet = open.sheet();
+            assert!(sheet.contains(&format!("TITLE \"{title}\"")), "{about}");
+            let issues = open.issues().concat();
+            let expected = "has the new values, but its tags could not be changed";
+            assert!(issues.contains(expected), "{about}: {issues}");
+            assert_eq!(open.grid.changes().count(), 0, "{about}");
+            assert_eq!(open.records().other_count(), 1, "{about}");
+        }
+        assert_eq!(open.save(), [true], "{about}");
+        let list = stored(&path, Location::Vorbis, "CUESHEET");
+        assert_eq!(list, None, "{about}");
+        assert_eq!(open.issues(), [""; 0], "{about}");
+        assert_eq!(open.save(), [true; 0], "{about}");
+    }
+
+    // Another reason than a stop is the same. With nothing in the sheet to write, the file is as
+    // every other one that could not be saved.
+    for is_there in [false, true] {
+        let mut open = start();
+        let path = open.files[0].clone();
+        if is_there {
+            fs::write(path.with_extension("cue"), SHEET).unwrap();
+            open.fill(vec![Some(Kept::default())], |rows| rows);
+        }
+        crate::testing::set_read_only(&path).unwrap();
+        // Root can write to it anyway.
+        if fs::File::options().write(true).open(&path).is_ok() {
+            continue;
+        }
+        assert_eq!(open.save(), [false]);
+        let again = if is_there { &[][..] } else { &[false] };
+        assert_eq!([open.save(), open.save()], [again, again], "{is_there}");
+    }
+}
+
 /// The sheet comes first and the tags after it, so that one of them has the list at any time.
 #[test]
 fn a_move_that_ends_halfway_leaves_both_lists() {
