@@ -776,15 +776,17 @@ impl Records {
 
     /// Plan what a save of a loaded file with these edits does to it, to its songs and to what the
     /// library keeps. `record` is the first of the file. Without edits, a save leaves a file alone
-    /// that failed last time, and one of which only songs are open.
+    /// that failed last time, unless only its tags are left to do, and one of which only songs are
+    /// open.
     ///
     /// # Panics
     ///
     /// Panics if the file is not loaded.
     #[must_use]
     pub fn plan_all(&self, record: RecordId, edits: &FileEdits) -> Planned {
-        let leave = self.is_song(record)
-            || self.unsaved.contains_key(&record)
+        let is_halfway = self.halfway.contains(&self.place(record));
+        let is_left = self.is_song(record) || self.unsaved.contains_key(&record);
+        let leave = is_left && !is_halfway
             || self
                 .blocked(record)
                 .is_some_and(|block| block.unavailable.is_some());

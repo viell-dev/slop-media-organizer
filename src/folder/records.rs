@@ -48,6 +48,9 @@ pub struct Records {
     progress: Progress,
     /// Why the last save of a file failed, until the file is edited again.
     unsaved: HashMap<RecordId, String>,
+    /// The files of which a save has written the sheet beside them, but not the tags. The next one
+    /// does the rest.
+    halfway: HashSet<usize>,
     /// What a failed save found, including for edits that Undo can bring back.
     blocked: HashMap<usize, Blocked>,
     /// Why the last bulk edit skipped a file, until the file is edited.
@@ -276,6 +279,7 @@ impl Records {
             branches: Vec::new(),
             playing: None,
             unsaved: HashMap::new(),
+            halfway: HashSet::new(),
             blocked: HashMap::new(),
             skipped: HashMap::new(),
             tempos: HashMap::new(),
@@ -444,6 +448,7 @@ impl Records {
         let file = self.rows[record.0 as usize].file;
         if result.is_ok() {
             self.blocked.remove(&file);
+            self.halfway.remove(&file);
         }
         if let Some(data) = tags {
             self.replace_tags(file, data, result.is_err());
@@ -469,17 +474,31 @@ impl Records {
     ) {
         let file = self.rows[record.0 as usize].file;
         let entry = &mut self.entries[file];
+        let text = |sheet: &Option<Beside>| sheet.as_ref().and_then(|sheet| sheet.text.clone());
+        let is_written = text(&entry.sheet) != text(&sheet);
         entry.sheet = sheet;
         let result = result.map(|songs| {
             if let Some(kept) = &mut entry.kept {
                 kept.set_songs(songs);
             }
         });
-        let known = self.unsaved.get(&self.entries[file].row);
-        // One reason is enough if they are saved together with the file.
-        if result.is_ok() || known != result.as_ref().err() {
-            let first = self.songs_beside(record).into_iter().next();
-            self.settle(first.unwrap_or(record), result);
+        let row = entry.row;
+        let known = self.unsaved.get(&row).cloned();
+        let first = self.songs_beside(record).into_iter().next();
+        match result {
+            Ok(()) => {
+                if let Some(first) = first {
+                    self.settle(first, Ok(()));
+                }
+                // The first song can stand for the file, of which the tags are still to do.
+                if let Some(reason) = known {
+                    self.unsaved.insert(row, reason);
+                    self.halfway.extend(is_written.then_some(file));
+                }
+            }
+            // One reason is enough if they are saved together with the file.
+            Err(reason) if known.as_ref() == Some(&reason) => {}
+            Err(reason) => self.settle(first.unwrap_or(record), Err(reason)),
         }
         self.find_songs(file);
     }
@@ -746,7 +765,7 @@ impl Records {
 
     /// The files without an edit that a save writes all the same, as the choices for metadata and
     /// fields change something in them. This is as of the last [`review`](Self::review). A file
-    /// that could not be saved is not among them until it is edited.
+    /// that could not be saved is not among them until it is edited, unless it was saved in part.
     #[must_use]
     pub fn others(&self) -> Vec<RecordId> {
         self.outlook.borrow().others.iter().copied().collect()
