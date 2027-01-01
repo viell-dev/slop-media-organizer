@@ -9724,13 +9724,25 @@ msgstr "{rows} av {all} hittades"
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows}"
-msgstr "{rows} · Markerat: {selected}"
+msgid_plural "{selected} selected of {rows}"
+msgstr[0] "{selected} markerad av {rows}"
+msgstr[1] "{selected} markerade av {rows}"
 
 #. Translators: {rows} counts the files and subtracks that matched the search.
 #: src/ui/library/rows.rs
 #, rust-format
 msgid "{selected} selected of {rows} found"
-msgstr "Hittade: {rows} · Markerat: {selected}"
+msgid_plural "{selected} selected of {rows} found"
+msgstr[0] "{selected} markerad av {rows} som hittades"
+msgstr[1] "{selected} markerade av {rows} som hittades"
+
+#. Translators: {selected} is a number. {rows} is “5 files” or “5 found files”.
+#: src/ui/library/rows.rs
+#, rust-format
+msgid "{selected} of {rows} selected"
+msgid_plural "{selected} of {rows} selected"
+msgstr[0] "{selected} av {rows} markerad"
+msgstr[1] "{selected} av {rows} markerade"
 
 #: src/ui/library/rows.rs
 #, rust-format
@@ -9739,19 +9751,13 @@ msgid_plural "{files} of {all} files found"
 msgstr[0] "{files} av {all} fil hittades"
 msgstr[1] "{files} av {all} filer hittades"
 
+#. Translators: A part of “2 of 5 found files selected”.
 #: src/ui/library/rows.rs
 #, rust-format
-msgid "{selected} of {files} file selected"
-msgid_plural "{selected} of {files} files selected"
-msgstr[0] "{files} fil · Markerat: {selected}"
-msgstr[1] "{files} filer · Markerat: {selected}"
-
-#: src/ui/library/rows.rs
-#, rust-format
-msgid "{selected} of {files} found file selected"
-msgid_plural "{selected} of {files} found files selected"
-msgstr[0] "Hittade: {files} fil · Markerat: {selected}"
-msgstr[1] "Hittade: {files} filer · Markerat: {selected}"
+msgid "{files} found file"
+msgid_plural "{files} found files"
+msgstr[0] "{files} hittad fil"
+msgstr[1] "{files} hittade filer"
 
 #. Translators: {name} is the list or folder. {what} gives its counts and selection.
 #: src/ui/library/rows.rs
