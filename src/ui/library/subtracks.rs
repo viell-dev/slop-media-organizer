@@ -553,8 +553,8 @@ impl SubtrackEditor {
         let mut offered = places;
         let [can_tags, can_beside] = possible.map(|possible| possible.is_ok());
         if !places.beside && (!places.tags || !can_tags) {
-            // Also with a list of Helium, which other programs do not know, and with one that the
-            // app cannot change, before which a sheet comes.
+            // Also with an XML list or an added field, and with a list that the app cannot change.
+            // A sheet beside the file comes before those.
             offered.beside = can_beside && (prefers_beside || !can_tags);
             offered.tags = places.tags || can_tags && !offered.beside;
         }

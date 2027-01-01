@@ -453,6 +453,69 @@ fn texts_that_belong_to_no_tag_come_along() {
     assert!(read(&scene.at("Music/Song.mp3")).tags.is_empty());
 }
 
+#[test]
+fn converting_keeps_added_fields_that_are_not_the_list_being_converted() {
+    if program().is_none() {
+        return;
+    }
+    let other = SHEET.replace("Low Tide", "Pier");
+    for (usage, text, built_in, keep) in [
+        (Use::Read, "Just words", false, true),
+        (Use::Update, "Just words", false, true),
+        (Use::Take, "Just words", false, true),
+        (Use::Ignore, "Just words", false, true),
+        (Use::Remove, "Just words", false, false),
+        (Use::Read, other.as_str(), true, true),
+        (Use::Read, SHEET, false, false),
+    ] {
+        let mut scene = Scene::new().made("Music/Set.flac", &SINE);
+        let path = scene.at("Music/Set.flac");
+        let key = NativeKey::new(Location::Vorbis, "MY_CUE");
+        put(&path, key.clone(), &[text]);
+        if built_in {
+            put(
+                &path,
+                NativeKey::new(Location::Vorbis, "CUESHEET"),
+                &[SHEET],
+            );
+        }
+        let field = Field::Subtracks;
+        let mut keys: Vec<_> = scene.custom.keys(field).cloned().collect();
+        keys.push(key.with(usage));
+        scene.custom.choose(field, Some(keys));
+        let done = scene
+            .convert(Target::Flac, &Place::Incoming)
+            .remove(0)
+            .unwrap();
+        assert_eq!(done.notes, [""; 0]);
+        let new = read(&done.to);
+        let get = |key| {
+            let tag = new.tags.get(Location::Vorbis);
+            tag.map_or_else(Vec::new, |(_, items)| items.get(key))
+        };
+        let expected = if keep { vec![text] } else { Vec::new() };
+        assert_eq!(get("MY_CUE"), expected, "{usage:?} {text}");
+        assert_eq!(!get("CUESHEET").is_empty(), built_in || text == SHEET);
+    }
+}
+
+#[test]
+fn conversion_names_an_added_field_the_new_format_cannot_store() {
+    if program().is_none() {
+        return;
+    }
+    // Vorbis comments cannot have an equals sign in the name.
+    let mut scene = Scene::new().made("Music/Set.mp3", &SINE);
+    let key = NativeKey::new(Location::Id3, "TXXX:MY=LIST");
+    put(&scene.at("Music/Set.mp3"), key.clone(), &["Just words"]);
+    scene.custom.add_key(Field::Subtracks, &key).unwrap();
+    let done = scene
+        .convert(Target::Flac, &Place::Beside)
+        .remove(0)
+        .unwrap();
+    assert_eq!(done.notes, ["There is no place for TXXX:MY=LIST."]);
+}
+
 /// Give a file two pictures.
 fn add_pictures(path: &Path) {
     let png = [&b"\x89PNG\r\n\x1a\n"[..], &[7; 3000]].concat();

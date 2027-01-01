@@ -823,20 +823,26 @@ fn info_names_the_other_lists_updated_when_an_xml_list_moves() {
     let mut keys: Vec<_> = custom.keys(field).cloned().collect();
     keys.push(NativeKey::new(Location::Vorbis, "MY_CUE").with(Use::Update));
     custom.choose(field, Some(keys));
-    let dir = KINDS[0].folder(&[("MY_XML", HELIUM), ("MY_CUE", SHEET)]);
-    let mut open = Open::from_library(dir, &["a.flac"]);
-    open.set_custom(custom.checked(&Custom::default()).unwrap());
-    open.edit(1, Title, "Tide");
-    open.records().review(open.grid.changes());
-    assert_eq!(moves(&open), ["list in MY_XML > list in CUESHEET"]);
-    let also = other_lists(&open);
-    assert_eq!(open.save(), [true]);
-    let path = &open.files[0];
-    assert_eq!(stored(path, Location::Vorbis, "MY_XML"), None);
-    for key in ["MY_CUE", "CUESHEET"] {
-        assert!(item(path, key).contains("TITLE \"Tide\""), "{key}");
+    for edit in [None, Some("Tide")] {
+        let dir = KINDS[0].folder(&[("MY_XML", HELIUM), ("MY_CUE", SHEET)]);
+        let mut open = Open::from_library(dir, &["a.flac"]);
+        open.set_custom(custom.checked(&Custom::default()).unwrap());
+        if let Some(title) = edit {
+            open.edit(1, Title, title);
+        }
+        open.records().review(open.grid.changes());
+        assert_eq!(moves(&open), ["list in MY_XML > list in CUESHEET"]);
+        assert_eq!(other_lists(&open), ["list in MY_CUE"]);
+        assert_eq!(open.save(), [true]);
+        let path = &open.files[0];
+        assert_eq!(stored(path, Location::Vorbis, "MY_XML"), None);
+        // Even without an edit, the artist of the first song comes along.
+        assert!(item(path, "MY_CUE").contains("    PERFORMER \"Nora Vale\""));
+        let title = format!("TITLE \"{}\"", edit.unwrap_or("Tidewater"));
+        for key in ["MY_CUE", "CUESHEET"] {
+            assert!(item(path, key).contains(&title), "{key}");
+        }
     }
-    assert_eq!(also, ["list in MY_CUE"]);
 }
 
 const ALBUM: &str = "FILE \"a.flac\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\
@@ -871,6 +877,33 @@ fn an_album_sheet_in_each_song_gives_no_library_issues() {
     assert_eq!(open.save(), [true]);
     let kept = stored(&open.files[0], Location::Vorbis, "CUESHEET");
     assert_eq!(kept.as_deref(), Some(ALBUM));
+}
+
+#[test]
+fn an_unreadable_field_does_not_hide_conflicting_lists_or_late_starts() {
+    use crate::tags::{InFile, Items};
+
+    let custom = added("TRACK_LIST", Use::Read);
+    let other = HELIUM.replace("Tidewater", "Pier");
+    let items = Items::from_iter([
+        ("CUESHEET", SHEET),
+        ("H2_SUBTRACKS", &other),
+        ("TRACK_LIST", "Unknown"),
+    ]);
+    let tags = Tags::from_iter([(TagKind::Vorbis, items)]);
+    let file = InFile {
+        custom: &custom,
+        ..InFile::plain(&tags)
+    };
+    for (seconds, problem) in [(120, "lists other subtracks"), (30, "after the end")] {
+        let length = std::time::Duration::from_secs(seconds);
+        let issue = subtracks::check(file, None, length).unwrap();
+        assert!(issue.reason.contains(problem), "{issue:?}");
+        assert!(issue.reason.contains("TRACK_LIST"), "{issue:?}");
+        if seconds == 120 {
+            assert!(issue.detail.unwrap().contains("Pier"));
+        }
+    }
 }
 
 #[test]
