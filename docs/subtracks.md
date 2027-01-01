@@ -115,9 +115,9 @@ Tag**, and set each field to one of these:
 
 - **Read and update** is how each of them starts. The app shows the subtracks, and a save stores
   what you change there if the file has the field. The list of Helium gets the nearest whole second
-  of each start. It has no room for a recording whose first subtrack does not start at 0, or with
-  two starts in the same second. Then it stays as it was, and the line in **Edit Subtracks** says
-  so.
+  of each start. It has no room for a recording whose first subtrack does not start at 0, with two
+  starts in the same second, or with a last one that would start at the end. Then it stays as it
+  was, and the line in **Edit Subtracks** says so.
 - **Read only** shows the subtracks too, and a save leaves the field as it is.
 - **Read and remove** moves the subtracks. The next save of the file takes the field out. The songs
   of a list of Helium then go where a new list goes in such a file, which you choose in the settings
