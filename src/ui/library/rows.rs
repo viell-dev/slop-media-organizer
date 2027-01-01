@@ -111,20 +111,31 @@ pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> Strin
                 rows = rows.text(),
                 all
             ),
-            (_, None) => tr!(
+            (_, None) => tr_count!(
                 // Translators: {selected} is a number. {rows} can be “2 files, 3 subtracks”.
+                "{selected} selected of {rows}",
                 "{selected} selected of {rows}",
                 selected,
                 rows = rows.text()
             ),
-            (_, Some(_)) => tr!(
+            (_, Some(_)) => tr_count!(
                 // Translators: {rows} counts the files and subtracks that matched the search.
+                "{selected} selected of {rows} found",
                 "{selected} selected of {rows} found",
                 selected,
                 rows = rows.text()
             ),
         }
     } else {
+        let of = |rows: String| {
+            tr_count!(
+                // Translators: {selected} is a number. {rows} is “5 files” or “5 found files”.
+                "{selected} of {rows} selected",
+                "{selected} of {rows} selected",
+                selected,
+                rows
+            )
+        };
         match (selected, searched) {
             (0, None) => rows.text(),
             (0, Some(all)) => tr_count!(
@@ -133,18 +144,13 @@ pub(super) fn summary(grid: &Grid, name: &str, searched: Option<usize>) -> Strin
                 all,
                 files = rows.files
             ),
-            (_, None) => tr_count!(
-                "{selected} of {files} file selected",
-                "{selected} of {files} files selected",
-                files = rows.files,
-                selected
-            ),
-            (_, Some(_)) => tr_count!(
-                "{selected} of {files} found file selected",
-                "{selected} of {files} found files selected",
-                files = rows.files,
-                selected
-            ),
+            (_, None) => of(rows.text()),
+            (_, Some(_)) => of(tr_count!(
+                // Translators: A part of “2 of 5 found files selected”.
+                "{files} found file",
+                "{files} found files",
+                files = rows.files
+            )),
         }
     };
     tr!(
