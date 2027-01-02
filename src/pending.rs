@@ -12,7 +12,11 @@ use std::{
 
 use tempfile::{Builder, NamedTempFile, TempPath};
 
-use crate::{issues::is_in_use, stat::Stat, tags::save::rename};
+use crate::{
+    issues::is_in_use,
+    stat::Stat,
+    tags::save::{rename, sync},
+};
 
 // A leading dot can leave even the finished file hidden on a Samba share.
 const PREFIX: &str = "~media-organizer-";
@@ -219,6 +223,13 @@ pub(crate) fn is_ours(name: &OsStr) -> bool {
 /// Only a matching pair of regular files, still with the recorded identity, can go, or what is empty
 /// and old. A busy lock or an inaccessible file is a reason to leave both for a later refresh.
 pub(crate) fn clean(path: &Path) -> io::Result<Option<OsString>> {
+    clean_with(path, sync)
+}
+
+fn clean_with(
+    path: &Path,
+    sync: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<Option<OsString>> {
     if !path.file_name().is_some_and(is_ours) || !path.symlink_metadata()?.is_file() {
         return Ok(None);
     }
@@ -256,6 +267,8 @@ pub(crate) fn clean(path: &Path) -> io::Result<Option<OsString>> {
                     put_back(&copy, &file)?;
                     // The next refresh removes one that stays.
                     let _ = fs::remove_file(path);
+                    // The file has its name, also if the drive goes before it has written that.
+                    let _ = sync(&file);
                     return Ok(Some(name.into()));
                 }
             }
@@ -377,7 +390,10 @@ fn is_left(path: &Path) -> io::Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Instant, SystemTime};
+    use std::{
+        cell::Cell,
+        time::{Instant, SystemTime},
+    };
 
     use super::*;
     use crate::testing::symlink;
@@ -409,7 +425,14 @@ mod tests {
         let song = dir.path().join("One song. Två (live).flac");
         let lock = left(&song, "new tags")?;
         assert_eq!(clean(&lock.with_extension(COPY))?, None, "the lock tells");
-        assert_eq!(clean(&lock)?.as_deref(), song.file_name());
+        let written = Cell::new(false);
+        let found = clean_with(&lock, |file| {
+            assert_eq!((file, lock.exists()), (song.as_path(), false));
+            written.set(true);
+            Err(io::ErrorKind::NotConnected.into())
+        })?;
+        assert_eq!(found.as_deref(), song.file_name());
+        assert!(written.get(), "the drive can be pulled out now");
         assert_eq!(fs::read(&song)?, b"new tags");
         assert_eq!(names(dir.path())?, [song.file_name().unwrap()]);
 

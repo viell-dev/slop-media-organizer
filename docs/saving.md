@@ -75,6 +75,9 @@ For each file, the app writes a copy with the new tags beside it, reads that cop
 then puts it in the place of the file. So a file is either saved in full or left as it was. The
 copy needs as much free room as the file has, which matters for long videos.
 
+Eject a USB drive before you pull it out, also when the save is done, as the system can still be
+writing to it.
+
 There is one exception. Subtracks can be listed both in a `.cue` file and in the tags of the audio
 file beside it, and then a save changes two files for one edit. The app makes the copy of the audio
 file first, writes the `.cue` file, and puts the copy in its place at the very end. Only if that

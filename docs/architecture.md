@@ -124,6 +124,12 @@ view, however long the list is, and tells screen readers what is in them.
    If anything differs on the way, the copy is deleted, the file is as it was, and the user is
    told why.
 
+   For up to a minute after the last step, a drive with FAT, exFAT or NTFS can have neither file on
+   Linux, should it be pulled out. So `sync` in `tags/save/unix.rs` has it write the new file and
+   its folder before the app says that the file is saved. Other drives have the old or the new file
+   at any moment. They write the new one when they get to it, as waiting for that would make each
+   save slower. On Windows, the app does not ask for it on any drive.
+
    On a network share, the last step can be two steps of the system if the file is open: the old
    file gets another name first. If the connection breaks between them, the copy is all there is. It
    can also break after them, before the answer is there. If another computer has the file open too,
@@ -146,9 +152,10 @@ window shows (`rename/plan.rs`, `convert/plan.rs`), then the work (`rename/work.
 The app changes the files of a collection, and many of those cannot be had again. These rules
 come before any feature. If a change cannot keep one of them, it is not ready.
 
-- **No file is left half written.** A save, a conversion and a rip write a new file beside the
-  place and only put it there once it is complete and was checked. A crash or a full drive
-  leaves the earlier file as it was.
+- **No file is left half written.** A save, a conversion and a rip write a new file beside the place
+  and only put it there once it is complete and was checked. A crash or a full drive leaves the
+  earlier file as it was. A drive that could lose both files writes the new one before the save is
+  done.
 - **The last copy of a file is not deleted.** A broken connection does not say whether the file is
   still there. Until that is certain, its new copy stays.
 - **Nothing is written that was not read back.** After a save, the file has to read as exactly

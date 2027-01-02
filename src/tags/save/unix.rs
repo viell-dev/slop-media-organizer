@@ -9,8 +9,9 @@ use std::{
 
 use rustix::{
     fs::{
-        AtFlags, CWD, RenameFlags, StatxFlags, XattrFlags, fgetxattr, fgetxattr_query, flistxattr,
-        flistxattr_query, fremovexattr, fsetxattr, renameat_with, statx,
+        AtFlags, CWD, FsWord, RenameFlags, StatxFlags, XattrFlags, fgetxattr, fgetxattr_query,
+        flistxattr, flistxattr_query, fremovexattr, fsetxattr, fstatfs, fsync, renameat_with,
+        statfs, statx,
     },
     io::Errno,
 };
@@ -85,9 +86,52 @@ fn place_in_steps(new: &Path, to: &Path) -> io::Result<()> {
     })
 }
 
+/// The drives that have either the old or the new file at any moment while one takes the place of the
+/// other, by the numbers that Linux gives their file systems: ext4, Btrfs and XFS, and what CIFS,
+/// SMB and NFS mount, where that is up to the server. Writing at once would only make saves slower.
+const SAFE: [FsWord; 6] = [
+    0xef53,
+    0x9123_683e,
+    0x5846_5342,
+    0xff53_4d42,
+    0xfe53_4d42,
+    0x6969,
+];
+
+/// The number of FAT.
+const FAT: FsWord = 0x4d44;
+
 /// Put the copy in the place of the file.
 pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
     fs::rename(copy, target)
+}
+
+/// Keep the file that is to be replaced open where that helps. FAT gives the space of a file away
+/// once nothing has it open, and the drive can know that before it knows the new file.
+pub(super) fn keep(source: File) -> Option<File> {
+    fstatfs(&source)
+        .is_ok_and(|drive| drive.f_type == FAT)
+        .then_some(source)
+}
+
+/// Have the drive write that a file took the place of another one, if it could otherwise have
+/// neither of them when it is pulled out. Linux writes that up to a minute later on FAT and NTFS.
+///
+/// # Errors
+/// Fails if the drive cannot write it, such as when it is gone.
+pub(crate) fn sync(file: &Path) -> io::Result<()> {
+    // A share that does not answer any more has done its part.
+    if !statfs(file).is_ok_and(|drive| !SAFE.contains(&drive.f_type)) {
+        return Ok(());
+    }
+    File::open(file)?.sync_all()?;
+    // The folder can still have the name of the copy, for the same content.
+    let folder = file.parent().ok_or(io::ErrorKind::InvalidFilename)?;
+    match fsync(File::open(folder)?) {
+        // Not every drive writes a folder on its own.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => Ok(()),
+        result => Ok(result?),
+    }
 }
 
 /// Give a copy the attributes that programs have set on a file.
