@@ -4,7 +4,8 @@ The table is quick when many files get the same change. **Edit Tags (wizard)** i
 to edit: a form with nearly all tags of one file, which you fill in and then go on to the next
 file. It suits a new album whose songs each need a look.
 
-Select the files and choose **Edit Tags (wizard)** above the list (Ctrl+Shift+E).
+Select the files and choose **Edit Tags (wizard)** above the list (Ctrl+Shift+E). If none is
+selected, it opens all files in the list.
 
 ## The window
 

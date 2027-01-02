@@ -151,15 +151,17 @@ pub(in crate::ui) fn round_trip(app: &gtk::Application) {
     wait_for(|| library.summary.text() == "Music · 5 files");
     assert_eq!(app.accels_for_action("win.edit-tags"), ["<Control>e"]);
     assert_eq!(app.accels_for_action("batch.save"), ["<Control>s"]);
-    assert!(!enabled(&library, "edit-tags"), "nothing is selected yet");
+    let can_convert = || enabled(&library, "convert-files");
+    assert!(!can_convert(), "nothing is selected yet");
 
     crate::ui::canvas::assert_column_states(&library.canvas, "Files", true);
-    select_while_drawing(&library.canvas, || enabled(&library, "edit-tags"));
+    select_while_drawing(&library.canvas, can_convert);
     select_with_input(&library);
     sort_and_move_columns(&library);
     edit_round_trip(&library, &music, &paths.database);
     context_menu(&library, &music);
     navigation(&library);
+    nothing_selected(&library);
     library_rows(&library);
     row_limit(&library);
     missing_files(&library, &music);
@@ -331,17 +333,17 @@ pub(in crate::ui) fn take_pictures(app: &gtk::Application) {
 
 /// A slow computer can draw without a pause while a song plays. The commands follow the selection
 /// anyway.
-fn select_while_drawing(canvas: &Canvas, can_edit: impl Fn() -> bool) {
+fn select_while_drawing(canvas: &Canvas, can_convert: impl Fn() -> bool) {
     let drawing = canvas.add_tick_callback(|canvas, _| {
         canvas.queue_draw();
         std::thread::sleep(Duration::from_millis(40));
         glib::ControlFlow::Continue
     });
     input::click_row(canvas, 0);
-    wait_for(&can_edit);
+    wait_for(&can_convert);
     drawing.remove();
     canvas.with_grid(Grid::select_none);
-    wait_for(|| !can_edit());
+    wait_for(|| !can_convert());
 }
 
 /// Select a file with a click, move past a control row with Ctrl+Down and add another file
@@ -541,10 +543,10 @@ fn context_menu(library: &Library, music: &Path) {
     };
     let label = |menu: &gtk::PopoverMenu, item| attribute(menu, item, "label");
     canvas.with_grid(Grid::select_none);
-    wait_for(|| !enabled(library, "edit-tags"));
+    wait_for(|| !enabled(library, "convert-files"));
     let menu = input::right_click_row(canvas, row(library, "b.flac"));
     assert!(
-        enabled(library, "edit-tags"),
+        enabled(library, "convert-files"),
         "the first entry can take the focus"
     );
     assert_eq!(
@@ -635,6 +637,35 @@ fn navigation(library: &Library) {
     assert_eq!(selected(library), Vec::<String>::new());
     set_library_subfolders(library, true);
     wait_for(|| library.summary.text() == "Music · 5 files");
+    assert!(library.navigation.select(&my_library(library)));
+    wait_for(|| library.summary.text() == "My Library · 5 files");
+}
+
+/// The buttons above the list then take all files that it shows, and select none of them.
+fn nothing_selected(library: &Library) {
+    let root = library.state.borrow().roots[0].id;
+    let path = "Album".into();
+    assert!(library.navigation.select(&Target::Folder { root, path }));
+    for (search, found, title) in [
+        ("", "Album · 3 files", "Edit Tags of 3 Files"),
+        ("Zulu", "Album · 1 of 3 files found", "Edit Tags of 1 File"),
+    ] {
+        library.search.set_text(search);
+        wait_for(|| library.summary.text() == found);
+        for (command, title) in [
+            ("edit-tags", title),
+            ("edit-in-wizard", "Edit Tags (wizard)"),
+        ] {
+            wait_for(|| enabled(library, command));
+            activate(library, command);
+            let dialog = opened(title);
+            dialog.close();
+            wait_for(|| !dialog.is_visible());
+        }
+        assert_eq!(selected(library), Vec::<String>::new());
+        assert!(!enabled(library, "convert-files"));
+    }
+    library.search.set_text("");
     assert!(library.navigation.select(&my_library(library)));
     wait_for(|| library.summary.text() == "My Library · 5 files");
 }

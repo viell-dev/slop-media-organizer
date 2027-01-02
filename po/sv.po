@@ -10384,20 +10384,20 @@ msgid "Choose how the app looks and works (Ctrl+,)"
 msgstr "Välj hur appen ser ut och fungerar (Ctrl+,)"
 
 #: src/ui/library/window.rs
-msgid "Edit the tags of the selected files (Ctrl+E)"
-msgstr "Redigera taggarna i de markerade filerna (Ctrl+E)"
+msgid "Edit the tags of the selected files, or of all in the list if none is selected (Ctrl+E)"
+msgstr "Redigera taggarna i de markerade filerna, eller i alla filer i listan om ingen är markerad (Ctrl+E)"
 
 #: src/ui/library/window.rs
-msgid "Edit the selected files one after the other, with all of their tags (Ctrl+Shift+E)"
-msgstr "Redigera de markerade filerna en i taget, med alla deras taggar (Ctrl+Skift+E)"
+msgid "Edit the selected files, or all in the list if none is selected, one after the other with all of their tags (Ctrl+Shift+E)"
+msgstr "Redigera de markerade filerna, eller alla filer i listan om ingen är markerad, en i taget och med alla deras taggar (Ctrl+Skift+E)"
 
 #: src/ui/library/window.rs src/ui/rename/window.rs
 msgid "Rename Files"
 msgstr "Byt namn på filer"
 
 #: src/ui/library/window.rs
-msgid "Name the selected files after their tags (F2)"
-msgstr "Ge de markerade filerna namn efter deras taggar (F2)"
+msgid "Name the selected files, or all in the list if none is selected, after their tags (F2)"
+msgstr "Ge de markerade filerna, eller alla filer i listan om ingen är markerad, namn efter deras taggar (F2)"
 
 #: src/ui/library/worker.rs
 #, rust-format

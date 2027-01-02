@@ -172,6 +172,21 @@ fn uncovered(mut rows: Vec<RecordId>, files: &Files) -> Vec<RecordId> {
     rows
 }
 
+/// The selected rows, or all that the list shows if none is selected. In both cases in their order.
+pub(super) fn selected_or_all(grid: &Grid) -> Vec<RecordId> {
+    let selected = grid.selected_records();
+    if selected.is_empty() {
+        listed(grid)
+    } else {
+        selected
+    }
+}
+
+fn listed(grid: &Grid) -> Vec<RecordId> {
+    let rows = (0..grid.rows()).filter_map(|row| grid.record_at(row));
+    rows.collect()
+}
+
 /// The selected rows without those files of which songs are selected too. Those become files of their
 /// own, so that the whole file is not meant.
 pub(super) fn converted(grid: &Grid, files: &Files) -> Vec<RecordId> {
@@ -331,8 +346,7 @@ impl Library {
             let Some(files) = grid.source::<Files>() else {
                 return Vec::new();
             };
-            let rows = (0..grid.rows()).filter_map(|row| grid.record_at(row));
-            let rows = uncovered(rows.collect(), files).into_iter();
+            let rows = uncovered(listed(grid), files).into_iter();
             rows.map(|record| files.song(record)).collect()
         })
     }

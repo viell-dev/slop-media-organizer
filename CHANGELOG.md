@@ -7,6 +7,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- If no file is selected, **Edit Tags**, **Edit Tags (wizard)** and **Rename Files** take all files in
+  the list. To edit an album, choose it in **Navigation** and then **Edit Tags**
+  ([#762](https://github.com/viell-dev/slop-media-organizer/issues/762)).
 - The first library is called **My Library** in the language of the app, as long as you have not
   renamed it. To get that name back, rename it and leave the name empty
   ([#757](https://github.com/viell-dev/slop-media-organizer/issues/757)).

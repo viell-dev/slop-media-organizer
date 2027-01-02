@@ -151,7 +151,7 @@ impl State {
 }
 
 impl Library {
-    /// Open **Rename Files** on the selected files.
+    /// Open **Rename Files** on the selected files, or on all in the list.
     pub(super) fn rename_selection(self: &Rc<Self>) {
         let Some((window, selection)) = self.window.upgrade().zip(self.selection()) else {
             return;

@@ -5,7 +5,8 @@ after their tags, and can sort them into folders that are named after tags too.
 
 ## Rename the selected files
 
-1. Select the files in the **Files** panel and choose **Rename Files** above the list (F2).
+1. Select the files in the **Files** panel and choose **Rename Files** above the list (F2). If none
+   is selected, it takes all files in the list.
 2. Choose a **Template**. The line below it says what the template does.
 3. Look at the tree. It shows the folders and the names that the files would get. Point at a file
    to see where it is now.

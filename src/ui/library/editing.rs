@@ -10,7 +10,7 @@ use std::{
 use gtk::{glib::object::ObjectExt as _, prelude::*};
 use media_organizer::{
     folder::{Album, Calculation, Opened, SEPARATOR},
-    grid::RecordId,
+    grid::{Grid, RecordId},
     library::{Edited, Entry, FileId, Files, Song},
     tags::Custom,
 };
@@ -95,20 +95,24 @@ fn whole(file: &Entry, custom: &Custom) -> Opened {
 }
 
 impl Library {
-    /// The files to open a window on, if one can be opened now. A song within a file stands for that.
-    /// A file comes with all songs within it.
+    /// The files to open a window on, if one can be opened now: those that are selected, or all in the
+    /// list if none is. A song within a file stands for that. A file comes with all songs within it.
     pub(super) fn selection(&self) -> Option<Selection> {
-        self.selected_rows(true)
+        self.rows(rows::selected_or_all, true)
     }
 
-    /// For an edit, include the songs of selected files. For measurements only the rows that
-    /// were selected count, even if a recording was open.
-    fn selected_rows(&self, include_songs: bool) -> Option<Selection> {
+    /// For an edit, include the songs of the chosen files. For measurements only the rows that were
+    /// selected count, even if a recording was open.
+    fn rows(
+        &self,
+        chosen: impl FnOnce(&Grid) -> Vec<RecordId>,
+        include_songs: bool,
+    ) -> Option<Selection> {
         let files: Vec<_> = self.canvas.read_grid(|grid| {
             let files = grid.source::<Files>()?;
             let mut known = HashMap::new();
             let mut selected = Vec::<((Rc<Entry>, PathBuf), Opened)>::new();
-            for record in grid.selected_records() {
+            for record in chosen(grid) {
                 let song = files.song(record);
                 let place = *known.entry(song.entry.id.file()).or_insert(selected.len());
                 if place == selected.len() {
@@ -186,14 +190,14 @@ impl Library {
         })
     }
 
-    /// Open the tag editor on the selected files, with all songs within them.
+    /// Open the tag editor on the selected files, or all in the list, with all songs within them.
     pub(super) fn edit_selection(self: &Rc<Self>) {
         self.edit(self.selection(), false);
     }
 
-    /// Open the wizard on the selected files and songs, each of which is by itself there.
+    /// Open the wizard on the selected files and songs, or all in the list. Each is by itself there.
     pub(super) fn edit_in_wizard(self: &Rc<Self>) {
-        self.edit(self.selected_rows(false), true);
+        self.edit(self.rows(rows::selected_or_all, false), true);
     }
 
     fn edit(self: &Rc<Self>, selection: Option<Selection>, in_wizard: bool) {
@@ -254,7 +258,11 @@ impl Library {
 
     /// Ask whether to calculate this for the selected files, and save it in them.
     pub(super) fn calculate(self: &Rc<Self>, calculation: Calculation) {
-        let Some((window, selection)) = self.window.upgrade().zip(self.selected_rows(false)) else {
+        let Some((window, selection)) = self
+            .window
+            .upgrade()
+            .zip(self.rows(Grid::selected_records, false))
+        else {
             return;
         };
         let files = selection.for_editor(&self.custom_tags.current());

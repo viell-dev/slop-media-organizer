@@ -201,22 +201,28 @@ impl Library {
                 Icon::EditTags,
                 tr!("Edit Tags"),
                 "win.edit-tags",
-                tr!("Edit the tags of the selected files (Ctrl+E)"),
+                tr!(
+                    "Edit the tags of the selected files, or of all in the list if none is \
+                 selected (Ctrl+E)"
+                ),
             ),
             (
                 Icon::Wizard,
                 tr!("Edit Tags (wizard)"),
                 "win.edit-in-wizard",
                 tr!(
-                    "Edit the selected files one after the other, with all of their tags \
-                 (Ctrl+Shift+E)"
+                    "Edit the selected files, or all in the list if none is selected, one after \
+                 the other with all of their tags (Ctrl+Shift+E)"
                 ),
             ),
             (
                 Icon::Rename,
                 tr!("Rename Files"),
                 "win.rename-files",
-                tr!("Name the selected files after their tags (F2)"),
+                tr!(
+                    "Name the selected files, or all in the list if none is selected, after their \
+                 tags (F2)"
+                ),
             ),
         ] {
             toolbar.append(&labelled(icon, label, action, tooltip));
