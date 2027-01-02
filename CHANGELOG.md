@@ -37,6 +37,10 @@ uses [Semantic Versioning](https://semver.org/).
   for that, and puts the copy with the new tags in its place. If it takes longer, the save fails,
   but the copy still gets the name of the song once both have closed it
   ([#765](https://github.com/viell-dev/slop-media-organizer/issues/765)).
+- On Linux, songs on a USB drive with FAT, exFAT or NTFS are no longer damaged or missing if the
+  drive is pulled out right after a save. Linux could take up to a minute to write them. Now a song
+  is only saved once it is on the drive. Still eject a drive before you pull it out
+  ([#766](https://github.com/viell-dev/slop-media-organizer/issues/766)).
 
 ## [0.1.0-beta.6] - 2027-01-02
 

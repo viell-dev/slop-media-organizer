@@ -219,6 +219,18 @@ pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// A file that is open here cannot be replaced.
+pub(super) fn keep(source: File) -> Option<File> {
+    drop(source);
+    None
+}
+
+/// The drive writes that a file took the place of another one when it gets to it.
+#[expect(clippy::unnecessary_wraps, reason = "Linux can fail here")]
+pub(crate) fn sync(_file: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 /// Give a file another name in its folder, which a share does even if it is open.
 fn make_room(target: &Path) -> io::Result<PathBuf> {
     let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {

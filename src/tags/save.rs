@@ -26,7 +26,7 @@ use crate::{
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
 pub(crate) use system::{create_new, is_encrypted, keep_access};
-pub(crate) use system::{place, rename};
+pub(crate) use system::{place, rename, sync};
 
 /// What follows the name of a file that made room for its copy while it was open, before six more
 /// characters.
@@ -164,9 +164,10 @@ impl Substitute {
             return Err(Error::ChangedDuringSave);
         }
         // SMB servers may refuse replacement while a handle to the target is open.
-        drop(source);
+        let old = system::keep(source);
         let replaced = system::replace(&copy.path, &target);
-        conclude(copy, new, &target, replaced)?;
+        conclude(copy, new, &target, replaced, sync)?;
+        drop(old);
         Ok(target)
     }
 }
@@ -181,35 +182,37 @@ impl Substitute {
 ///
 /// The library has the values of before and of after until this returns, and only one of them is
 /// right once the file is there. So this waits for the drive, as a short break is over by then.
+///
+/// Whoever hears that the file is saved can pull out the drive, so this has it [`sync`] before.
 fn conclude(
     copy: Pending,
     new: Stat,
     target: &Path,
     replaced: io::Result<()>,
+    sync: impl FnOnce(&Path) -> io::Result<()>,
 ) -> Result<(), Error> {
-    let Err(error) = replaced else {
-        copy.placed();
-        return Ok(());
-    };
-    let start = Instant::now();
-    loop {
-        // Linux can need as long for its first answer, which can still be about the connection that
-        // broke.
-        let is_last = start.elapsed() >= WAIT;
-        match pending::look(target) {
-            Ok(Some(now)) if now.id == new.id => break,
-            Ok(Some(_)) => return Err(error.into()),
-            Ok(None) if pending::put_back(&copy.path, target).is_ok() => break,
-            Ok(None) | Err(_) => {}
+    if let Err(error) = replaced {
+        let start = Instant::now();
+        loop {
+            // Linux can need as long for its first answer, which can still be about the connection
+            // that broke.
+            let is_last = start.elapsed() >= WAIT;
+            match pending::look(target) {
+                Ok(Some(now)) if now.id == new.id => break,
+                Ok(Some(_)) => return Err(error.into()),
+                Ok(None) if pending::put_back(&copy.path, target).is_ok() => break,
+                Ok(None) | Err(_) => {}
+            }
+            if is_last {
+                copy.leave();
+                return Err(Error::Unsettled(error));
+            }
+            thread::sleep(WAIT / 40);
         }
-        if is_last {
-            copy.leave();
-            return Err(Error::Unsettled(error));
-        }
-        thread::sleep(WAIT / 40);
     }
+    // This takes the lock away too, so that the drive does not keep that.
     copy.placed();
-    Ok(())
+    sync(target).map_err(Error::Unsettled)
 }
 
 /// A verified copy of a file with its new tags, ready to take the file's place.
@@ -438,6 +441,8 @@ mod tests {
         let (dir, path) = fixture("flac")?;
         let original = fs::read(&path)?;
         let count = || fs::read_dir(dir.path()).unwrap().count();
+        // How often the drive had to write the new file before the save said that it is there.
+        let written = Cell::new(0);
         // End a save with a broken connection, after this has become of the file and its copy.
         let end = |change: &dyn Fn(&Path) -> io::Result<()>| -> Result<_, Failure> {
             fs::write(&path, &original)?;
@@ -450,19 +455,34 @@ mod tests {
             drop(source);
             change(&copy.path)?;
             let cut = Err(io::ErrorKind::HostUnreachable.into());
-            Ok((conclude(copy, new, &path, cut), tags.fields))
+            written.set(0);
+            let sync = |file: &Path| {
+                assert_eq!((file, count()), (path.as_path(), 1), "without the lock");
+                written.set(written.get() + 1);
+                Ok(())
+            };
+            Ok((conclude(copy, new, &path, cut, sync), tags.fields))
         };
         let (old, _) = end(&|_| Ok(()))?;
         assert!(matches!(old, Err(Error::Io(_))));
-        assert_eq!((count(), &fs::read(&path)?), (1, &original));
+        assert_eq!(
+            (count(), &fs::read(&path)?, written.get()),
+            (1, &original, 0)
+        );
 
         // Only the answer was lost, or the copy has yet to get the name.
         let (there, fields) = end(&|copy| fs::rename(copy, &path))?;
         there?;
-        assert_eq!((count(), read(&path)?.fields), (1, fields));
+        assert_eq!(
+            (count(), read(&path)?.fields, written.get()),
+            (1, fields, 1)
+        );
         let (gone, fields) = end(&|_| fs::remove_file(&path))?;
         gone?;
-        assert_eq!((count(), read(&path)?.fields), (1, fields));
+        assert_eq!(
+            (count(), read(&path)?.fields, written.get()),
+            (1, fields, 1)
+        );
         // Nobody knows at first, and then the file goes.
         let (later, fields) = end(&|_| {
             fs::write(&path, "")?;
@@ -474,7 +494,10 @@ mod tests {
             Ok(())
         })?;
         later?;
-        assert_eq!((count(), read(&path)?.fields), (1, fields));
+        assert_eq!(
+            (count(), read(&path)?.fields, written.get()),
+            (1, fields, 1)
+        );
 
         // Another program could be about to restore the file.
         let (unknown, fields) = end(&|_| fs::write(&path, ""))?;
@@ -488,6 +511,33 @@ mod tests {
             let _ = pending::clean(&file);
         }
         assert_eq!((count(), read(&path)?.fields), (1, fields));
+        Ok(())
+    }
+
+    /// FAT can have neither the old nor the new file otherwise, if the drive is pulled out then.
+    #[test]
+    fn a_file_is_saved_once_the_drive_has_written_it() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        for result in [Ok(()), Err(io::ErrorKind::NotConnected)] {
+            fs::write(&path, &original)?;
+            let ready = title(&read(&path)?).prepare(&path, &|_| true)?;
+            let mut copy = ready.file.copy;
+            let new = copy.complete(&path)?;
+            drop(ready.file.source);
+            let replaced = system::replace(&copy.path, &path);
+            let saved = conclude(copy, new, &path, replaced, |file| {
+                let files = fs::read_dir(dir.path())?.count();
+                assert_eq!((file, files), (path.as_path(), 1), "without the lock");
+                result.map_err(io::Error::from)
+            });
+            match result {
+                Ok(()) => saved?,
+                // The library keeps the values for both files.
+                Err(_) => assert!(matches!(saved, Err(Error::Unsettled(_)))),
+            }
+            assert_eq!(read(&path)?.fields[&Title], ["Changed"]);
+        }
         Ok(())
     }
 
