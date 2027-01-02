@@ -13,6 +13,9 @@ uses [Semantic Versioning](https://semver.org/).
 - On Linux, **Rename Files** could stop on a network share when only the capitals in a file or
   folder name changed. It now checks again whether the name is taken
   ([#754](https://github.com/viell-dev/slop-media-organizer/issues/754)).
+- On Linux, **Undo Last Rename** also deletes the copies that **Rename Files** has made on a network
+  share. They stayed with "has changed since it was copied", although nothing had changed them
+  ([#761](https://github.com/viell-dev/slop-media-organizer/issues/761)).
 
 ## [0.1.0-beta.6] - 2027-01-02
 
