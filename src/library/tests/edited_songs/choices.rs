@@ -31,6 +31,53 @@ fn moves(open: &Open) -> Vec<String> {
     moves.collect()
 }
 
+#[test]
+fn info_names_both_fields_when_a_wav_list_is_copied() {
+    let mix = "TXXX:#Helium2 MixTag";
+    for (has_id3, edit) in [
+        (false, Some(Album)),
+        (false, None),
+        (true, Some(Album)),
+        (true, Some(Title)),
+    ] {
+        let dir = KINDS[5].folder(&[("SBTR", HELIUM)]);
+        let path = dir.path().join("a.wav");
+        if has_id3 {
+            let album = Fields::from([(Album, vec!["Bay".to_owned()])]);
+            tags::write(&path, &album, &chosen(&[(mix, Use::Ignore)])).unwrap();
+        }
+        assert_eq!(stored(&path, Location::Id3, mix), None);
+        let mut open = Open::from_library(dir, &["a.wav"]);
+        if let Some(field) = edit {
+            open.edit(u32::from(field == Title), field, "Pier");
+        } else {
+            add_cover(&mut open, &[0], 1);
+        }
+        let changes = |open: &Open| {
+            open.records().review(open.grid.changes());
+            let previews = open.records().previews(iter::empty());
+            previews
+                .into_iter()
+                .flat_map(|file| file.preview.other)
+                .collect::<Vec<_>>()
+        };
+        let copy = SaveChange::CopySubtracks {
+            from: (TagKind::Riff, "SBTR"),
+            to: (TagKind::Id3v24, mix),
+        };
+        let shown = changes(&open);
+        assert_eq!(shown.contains(&SaveChange::Add(TagKind::Id3v24)), !has_id3);
+        assert!(shown.contains(&copy), "{has_id3} {edit:?}: {shown:?}");
+        assert_eq!(open.save(), [true]);
+        assert_eq!(
+            stored(&path, Location::Id3, mix),
+            stored(&path, Location::Riff, "SBTR")
+        );
+        open.edit(0, Album, "Cape");
+        assert!(!changes(&open).contains(&copy));
+    }
+}
+
 /// The files as the library has them after a look at the folder.
 fn again(open: Open, files: &[&str], custom: Custom) -> Open {
     let mut open = Open::from_library(open.dir, files);

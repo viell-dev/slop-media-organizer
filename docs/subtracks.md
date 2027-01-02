@@ -133,7 +133,8 @@ Tag**, and set each field to one of these:
 
 Some programs read only ID3v2 if a WAV, RF64 or BW64 file has it. So if a save changes the file and
 it has ID3v2 afterwards, the app also copies the XML list in `SBTR` to `TXXX:#Helium2 MixTag` if it
-is missing there. Both fields must be set to **Read and update**.
+is missing there. Both fields must be set to **Read and update**. In the tag editor, **Info** with
+**Show other changes** names both fields when a save will copy the list.
 
 For a field you add, the app looks at the text in each file. It can read a CUE sheet or an XML list
 in the format of `H2_SUBTRACKS`. Anything else stays as it is unless you choose **Remove**. With

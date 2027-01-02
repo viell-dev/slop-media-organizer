@@ -8494,6 +8494,12 @@ msgstr "Konvertera {old} till {new}"
 msgid "Subtracks: move from the {from} to the {to}"
 msgstr "Delspår: flyttas från {from} till {to}"
 
+#. Translators: {from} and {to} are fields, such as “RIFF INFO · SBTR”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: copy the list from {from} to {to}"
+msgstr "Delspår: listan kopieras från {from} till {to}"
+
 #. Translators: These are lists in the file, such as “list in CUESHEET”.
 #: src/ui/issues.rs
 #, rust-format

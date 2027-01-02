@@ -378,6 +378,12 @@ fn change(change: &SaveChange) -> String {
             from,
             to
         ),
+        SaveChange::CopySubtracks { from, to } => tr!(
+            // Translators: {from} and {to} are fields, such as “RIFF INFO · SBTR”.
+            "Subtracks: copy the list from {from} to {to}",
+            from = format!("{} · {}", from.0.name(), from.1),
+            to = format!("{} · {}", to.0.name(), to.1)
+        ),
         SaveChange::Field {
             kind,
             tag,
@@ -907,6 +913,13 @@ fn legacy_metadata_names_the_change() {
     assert_eq!(
         change(&SaveChange::Subtracks(lists)),
         "Subtracks: also change in the list in CUESHEET and the list of chapters in its tags"
+    );
+    assert_eq!(
+        change(&SaveChange::CopySubtracks {
+            from: (TagKind::Riff, "SBTR"),
+            to: (TagKind::Id3v24, "TXXX:#Helium2 MixTag"),
+        }),
+        "Subtracks: copy the list from RIFF INFO · SBTR to ID3v2.4 · TXXX:#Helium2 MixTag"
     );
 }
 
