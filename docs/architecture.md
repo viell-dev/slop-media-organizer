@@ -126,11 +126,13 @@ view, however long the list is, and tells screen readers what is in them.
 
    For up to a minute after the last step, a drive with FAT, exFAT or NTFS can have neither file on
    Linux, should it be pulled out. On Windows, that is so for half a minute with FAT and exFAT, if
-   the drive is not set to **Quick removal**. So `sync` in `tags/save/unix.rs` and
+   the drive is not set to **Quick removal**. So `Drive` in `tags/save/unix.rs` and
    `tags/save/windows.rs` has it write the new file and its folder before the app says that the file
-   is saved. Other drives have the old or the new file at any moment. They write the new one when
-   they get to it, as waiting for that would make each save slower. With NTFS on Windows, it can
-   rarely be the copy that is there instead, which the next refresh puts in the place of the file.
+   is saved. It does the same for every drive that it does not know. On Linux, ext4, Btrfs and XFS
+   have the old or the new file at any moment, and on a network drive, that is up to the server.
+   These write the new one when they get to it, as waiting for that would make each save slower. So
+   does NTFS on Windows, where it can rarely be the copy that is there instead. The next refresh
+   puts that in the place of the file.
 
    On a network share, the last step can be two steps of the system if the file is open: the old
    file gets another name first. If the connection breaks between them, the copy is all there is. It

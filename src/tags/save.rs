@@ -24,9 +24,9 @@ use crate::{
 };
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
+pub(crate) use system::{Drive, place, rename};
 #[cfg(windows)]
 pub(crate) use system::{create_new, is_encrypted, keep_access};
-pub(crate) use system::{place, rename, sync};
 
 /// What follows the name of a file that made room for its copy while it was open, before six more
 /// characters.
@@ -158,15 +158,16 @@ impl Substitute {
             stat,
             mut copy,
         } = self;
-        // This can take long on a slow drive, so it comes before the last look at the file.
+        // These can take long on a slow drive, so they come before the last look at the file.
         let new = copy.complete(&target)?;
+        let drive = Drive::of(&source);
         if path.canonicalize()? != target || Stat::at(&target)? != stat {
             return Err(Error::ChangedDuringSave);
         }
         // SMB servers may refuse replacement while a handle to the target is open.
-        let old = system::keep(source);
+        let old = drive.keep(source);
         let replaced = system::replace(&copy.path, &target);
-        conclude(copy, new, &target, replaced, sync)?;
+        conclude(copy, new, &target, replaced, |file| drive.sync(file))?;
         drop(old);
         Ok(target)
     }
@@ -183,7 +184,7 @@ impl Substitute {
 /// The library has the values of before and of after until this returns, and only one of them is
 /// right once the file is there. So this waits for the drive, as a short break is over by then.
 ///
-/// Whoever hears that the file is saved can pull out the drive, so this has it [`sync`] before.
+/// Whoever hears that the file is saved can pull out the drive, so this has it `sync` before.
 fn conclude(
     copy: Pending,
     new: Stat,

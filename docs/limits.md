@@ -53,15 +53,18 @@ the song that plays, the save waits about ten seconds for the drive. If that tak
 file can be missing from its folder**. The copy has all of it then, with the new tags. It gets the
 name of the file when the drive is there again, or with the next refresh of the folder in the
 library on the same computer. If you delete or rename that file with another program before that, it
-comes back once under its old name.
+comes back once under its old name. If a file with that name is there by then, such as one from a
+backup, that file stays and the copy goes.
 
-Linux cannot replace a file on a network drive that is open on your computer and on another one,
-such as in the players of both. The save waits about ten seconds for them to close it, and then
-fails. **The file goes once both have closed it**, and its copy takes the place in the same way.
+On some network drives, Linux cannot replace a file that is open on your computer and on another
+one, such as in the players of both. The save waits about ten seconds for them to close it, and then
+fails. **The file can go once both have closed it**, and its copy then takes the place in the same
+way.
 
 If a copy stays, close the app on every computer that uses the folder. Open the `.lock` file as a
 text: if the copy is complete, the name of its file is at the end. If that file is missing, give the
-copy its name. If no file is missing, delete the copy and its `.lock` file.
+copy its name. If it is there, compare the two, as only the copy can have the tags of the last save.
+Keep the one that you want under that name, and delete the other one and the `.lock` file.
 
 ## Windows
 
