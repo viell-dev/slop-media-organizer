@@ -40,6 +40,9 @@ uses [Semantic Versioning](https://semver.org/).
   neither of them changes. If the last step still fails, the next **Save** writes the edit to the tags
   as well. It was left out of them before
   ([#741](https://github.com/viell-dev/slop-media-organizer/issues/741)).
+- M4A and MP4 files that have a tag in UTF-16 can be saved. Until now, every save that left this tag
+  alone stopped with "Verification failed", and the file stayed as it was
+  ([#746](https://github.com/viell-dev/slop-media-organizer/issues/746)).
 
 ## [0.1.0-beta.5] - 2027-01-01
 

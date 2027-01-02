@@ -1,5 +1,9 @@
-use super::{Artist, Fields, Result, Title, change, edit, fixture, fs, read, write};
-use lofty::{config::WriteOptions, mp4::Ilst, tag::TagExt};
+use super::{Album, Artist, Fields, Result, Title, change, edit, fixture, fs, read, write};
+use lofty::{
+    config::WriteOptions,
+    mp4::{Atom, AtomData, AtomIdent, DataType, Ilst},
+    tag::TagExt,
+};
 use std::{path::Path, process::Command};
 
 // Made with ffmpeg -f lavfi -i sine=d=1:r=8000 -c:a aac -b:a 16k -metadata title=LongOriginalTitle
@@ -244,5 +248,43 @@ fn ordinary_itunes_tags_still_save() -> Result<()> {
         assert_eq!(data.fields[&Title], [title]);
         assert_eq!(data.fields[&Artist], ["Artist"]);
     }
+    Ok(())
+}
+
+#[test]
+fn a_text_in_utf_16_keeps_its_type_when_another_tag_changes() -> Result<()> {
+    let (_dir, path) = fixture("m4a")?;
+    let text = "Två 🎵";
+    let data: Vec<_> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let mut tag = Ilst::new();
+    let codes = [
+        (*b"\xa9nam", DataType::Utf16),
+        (*b"sonm", DataType::Utf16Sort),
+    ];
+    for (name, code) in codes {
+        let data = data.clone();
+        tag.insert(Atom::new(
+            AtomIdent::Fourcc(name),
+            AtomData::Unknown { code, data },
+        ));
+    }
+    tag.save_to_path(&path, WriteOptions::new())?;
+    let stored = |name: [u8; 4], code| {
+        let file = fs::read(&path).unwrap();
+        let length = u32::try_from(data.len() + 16).unwrap().to_be_bytes();
+        let code = u32::from(code).to_be_bytes();
+        let atom = [name.as_slice(), &length, b"data", &code, &[0; 4], &data].concat();
+        file.windows(atom.len()).any(|part| part == atom)
+    };
+    assert!(codes.iter().all(|&(name, code)| stored(name, code)));
+
+    change(&read(&path)?, &edit(Album, "Pier"))?.save(&path)?;
+    let after = read(&path)?;
+    assert_eq!(after.fields[&Title], [text]);
+    assert_eq!(after.fields[&Album], ["Pier"]);
+    assert!(codes.iter().all(|&(name, code)| stored(name, code)));
+
+    change(&read(&path)?, &edit(Title, "Tre"))?.save(&path)?;
+    assert_eq!(read(&path)?.fields[&Title], ["Tre"]);
     Ok(())
 }
