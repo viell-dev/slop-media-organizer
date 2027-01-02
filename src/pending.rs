@@ -42,9 +42,9 @@ pub(crate) struct Pending {
 }
 
 impl Pending {
-    /// Note that the copy is complete, and which file in its folder it is about to replace. Should that
-    /// stop halfway, [`clean`] can do the rest. Without a lock there is nowhere to note it. Returns
-    /// what the copy is.
+    /// Note that the copy is complete, and which file in its folder it is about to replace. Should
+    /// that stop halfway, [`clean`] can do the rest. Without a lock there is nowhere to note it.
+    /// Returns what the copy is.
     ///
     /// # Errors
     /// Fails on I/O errors. Nothing may replace the file then, and the copy can go.
@@ -59,8 +59,8 @@ impl Pending {
         Ok(stat)
     }
 
-    /// Leave the copy and its lock where they are, as the file can be gone. They go, or the copy gets
-    /// its name, as soon as the drive says which.
+    /// Leave the copy and its lock where they are, as the file can be gone. They go, or the copy
+    /// gets its name, as soon as the drive says which.
     pub(crate) fn leave(mut self) {
         self.path.disable_cleanup(true);
         if let Some(lock) = self.lock.take() {
@@ -110,8 +110,8 @@ fn release(mut lock: NamedTempFile) -> PathBuf {
     lock.path().to_owned()
 }
 
-/// [Clean up](clean) a lock and its copy once the program that keeps one of them lets go, or the drive
-/// is there again. If the app ends before that, the next refresh of the folder does it.
+/// [Clean up](clean) a lock and its copy once the program that keeps one of them lets go, or the
+/// drive is there again. If the app ends before that, the next refresh of the folder does it.
 fn settle_later(lock: PathBuf) {
     let locks = || KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let mut kept = locks();
@@ -212,8 +212,9 @@ pub(crate) fn is_ours(name: &OsStr) -> bool {
         && random.bytes().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// Remove a copy that a save, conversion or rip has left behind, and its lock. If the copy is complete
-/// and the file that it was to replace is gone, it gets that name instead, which is returned then.
+/// Remove a copy that a save, conversion or rip has left behind, and its lock. If the copy is
+/// complete and the file that it was to replace is gone, it gets that name instead, which is
+/// returned then.
 ///
 /// Only a matching pair of regular files, still with the recorded identity, can go, or what is empty
 /// and old. A busy lock or an inaccessible file is a reason to leave both for a later refresh.
@@ -303,23 +304,29 @@ impl<'a> Known<'a> {
 
 /// Find out which file is at a path after an error that does not say so, such as a connection that
 /// broke. The system can remember the file or its folder from before, so it has to open the one and
-/// list the other, and both have to say the same.
+/// list the other, and both have to say the same. An empty file does not count, as another program
+/// can be about to fill it.
 ///
 /// # Errors
-/// Fails if that says nothing for certain about the file.
+/// Fails if nobody knows for certain that the file is there or gone, or if something else is there.
 pub(crate) fn look(file: &Path) -> io::Result<Option<Stat>> {
-    let found = match Stat::now(file) {
-        Ok(stat) => Some(stat),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
     let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
         return Err(io::ErrorKind::InvalidFilename.into());
     };
+    // Linux refuses to open a file that replaced another one on a network drive without its
+    // knowledge, until it has listed the folder.
     let mut is_listed = false;
     for entry in fs::read_dir(folder)? {
         is_listed |= entry?.file_name() == name;
     }
+    let found = match Stat::now(file) {
+        Ok(stat) if stat.size == 0 || stat.links == 0 => {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(stat) => Some(stat),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
     if found.is_some() == is_listed {
         Ok(found)
     } else {
@@ -328,15 +335,22 @@ pub(crate) fn look(file: &Path) -> io::Result<Option<Stat>> {
 }
 
 /// Give a complete copy the name of a file that is gone.
-fn put_back(copy: &Path, file: &Path) -> io::Result<()> {
-    match rename(copy, file) {
-        // If Linux remembers the file, it refuses without asking the drive, for as long as it runs.
-        // Only another program that takes the name right now would lose its file.
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && look(file)?.is_none() => {
-            fs::rename(copy, file)
-        }
-        result => result,
+///
+/// # Errors
+/// Fails if the name is taken, or if the drive cannot be reached.
+pub(crate) fn put_back(copy: &Path, file: &Path) -> io::Result<()> {
+    let refused = match rename(copy, file) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => error,
+        result => return result,
+    };
+    // Linux can still remember the file that it has moved aside itself, and then refuses without
+    // asking the drive, for minutes. That one has no link any more, and any other file has one. So
+    // only a file that another program puts there between this look and the rename would be lost.
+    let is_remembered = || Stat::itself(file).is_ok_and(|stat| stat.links == 0);
+    if look(file)?.is_none() && is_remembered() {
+        return fs::rename(copy, file);
     }
+    Err(refused)
 }
 
 /// Whether the app ended before the lock of a copy was done. Nothing says then whose they are, but
@@ -360,6 +374,7 @@ mod tests {
     use std::time::{Instant, SystemTime};
 
     use super::*;
+    use crate::testing::symlink;
 
     fn unfinished(folder: &Path) -> io::Result<(File, Pending)> {
         create(folder, |path| File::create_new(path))
@@ -397,6 +412,25 @@ mod tests {
         assert_eq!(clean(&lock)?, None);
         assert_eq!(fs::read(&song)?, b"new tags");
         assert_eq!(names(dir.path())?, [song.file_name().unwrap()]);
+
+        // Nothing else with the name is the file.
+        let others: [fn(&Path) -> io::Result<()>; 4] = [
+            |song| fs::write(song, ""),
+            |song| fs::create_dir(song),
+            |song| symlink(".", song),
+            |song| symlink(song.with_file_name("other"), song),
+        ];
+        fs::write(song.with_file_name("other"), "other tags")?;
+        for (index, other) in others.iter().enumerate() {
+            fs::remove_file(&song)?;
+            let lock = left(&song, "newest tags")?;
+            other(&song)?;
+            assert!(clean(&lock).is_err(), "{index}");
+            assert!(lock.exists() && lock.with_extension(COPY).exists());
+            fs::remove_file(&song).or_else(|_| fs::remove_dir(&song))?;
+            assert_eq!(clean(&lock)?.as_deref(), song.file_name());
+            assert_eq!(fs::read(&song)?, b"newest tags");
+        }
         Ok(())
     }
 
@@ -418,7 +452,8 @@ mod tests {
     fn a_copy_that_nobody_called_complete_never_gets_a_name() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
         let song = dir.path().join("song.flac");
-        // As every copy was left by earlier versions, and then as if the app ended while it noted that.
+        // As every copy was left by earlier versions, and then as if the app ended while it noted
+        // that.
         for written in [0, 4, 30] {
             let lock = left(&song, "new tags")?;
             let text = fs::read(&lock)?;

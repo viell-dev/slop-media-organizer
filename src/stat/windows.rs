@@ -42,6 +42,14 @@ pub(super) fn itself(path: &Path) -> io::Result<Stat> {
     )
 }
 
+pub(super) fn now(path: &Path) -> io::Result<Stat> {
+    // Windows opens the file for both, also while another program keeps it.
+    if !path.symlink_metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    itself(path)
+}
+
 fn open(path: &Path, flags: FILE_FLAGS_AND_ATTRIBUTES) -> io::Result<Stat> {
     let mut options = OpenOptions::new();
     // Without access to the content, this also works while another program has the file for itself.

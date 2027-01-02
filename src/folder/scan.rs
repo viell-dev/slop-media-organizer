@@ -138,11 +138,11 @@ impl Media {
 /// is looked into, says so.
 ///
 /// Each file goes to `take` as soon as its folder was listed. To find out its version right away is
-/// much faster on a network share than to do so once all folders were listed. Unfinished copies
-/// and their lock files go to `on_copy` instead, which can return the name of a file that it has put
-/// back in its place. Folders and the files in them come in natural order, except for discs. Of a file
-/// with a name that tells too little, `known` is asked whether it was looked at before and has not
-/// changed since. That saves opening it.
+/// much faster on a network share than to do so once all folders were listed. Unfinished copies and
+/// their lock files go to `on_copy` instead, which can return the name of a file that it has put
+/// back in its place. Folders and the files in them come in natural order, except for discs. Of a
+/// file with a name that tells too little, `known` is asked whether it was looked at before and has
+/// not changed since. That saves opening it.
 pub(crate) fn walk(
     root: &Path,
     subfolders: bool,

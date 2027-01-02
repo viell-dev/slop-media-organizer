@@ -814,7 +814,8 @@ fn save_together(
     let failure = match store.stage_after(file, &outgoing, &incoming, done) {
         Ok(staged) => match replace() {
             Ok(()) => return staged.commit().map_err(|error| not_kept(&error)),
-            // The file can have its new tags by now, or get them later. The values are for both.
+            // The file can have its new tags by now, or get them later. So the library is left as
+            // it would be after a crash, with the values for both.
             Err(error @ tags::Error::Unsettled(_)) => return Err(Failure::Tags(error)),
             Err(error) => Failure::Tags(error),
         },

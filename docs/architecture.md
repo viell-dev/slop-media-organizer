@@ -128,9 +128,10 @@ view, however long the list is, and tells screen readers what is in them.
    file gets another name first. If the connection breaks between them, the copy is all there is.
    It can also break after them, before the answer is there. So after an error in that step, the
    app looks which file the folder has. With the new one, the save has worked. With the old one,
-   the copy is deleted. If there is none, or the drive does not say, the copy stays, and its
-   `.lock` file says which file it is for. `pending.rs` later gives it that name or deletes it:
-   while the app runs, or in the next refresh of the folder.
+   the copy is deleted. If there is none, the copy gets its name. If the drive does not say, the
+   app asks again for about ten seconds. Then the copy stays, and its `.lock` file says which file
+   it is for. `pending.rs` later gives it that name or deletes it: while the app runs, or in the
+   next refresh of the folder.
 5. **Remembering.** The index gets what the file has now, together with the values that only
    the library keeps.
 
