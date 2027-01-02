@@ -30,8 +30,8 @@ above each follows in parentheses, as in `Music (old)` and `Music (new)`.
 ## When files change on your drive
 
 Each time the app starts, it shows the library as it was and then looks through all its folders in
-the background. It lists new files, reads the tags of files that have changed, and forgets files
-that are gone.
+the background. It lists new files, reads the tags of files that have changed, and marks files that
+are gone as missing.
 
 While the app is open, it does not notice what other programs do in your folders. After you have
 copied a new album into one, choose **Refresh** above **Navigation**, or press F5, and confirm with
@@ -52,9 +52,18 @@ a refresh, as long as it is in one of its folders. It keeps its place in the pla
 
 ## A drive that is not connected
 
-Files on a USB drive or a network share stay in the library while the drive is away. No refresh
-removes them, and the list still shows the tags that they had. Once the drive is back, the next
-refresh finds them again.
+Files on a USB drive or a network share stay in the library while the drive is away, and the list
+still shows the tags that they had. Once the drive is back, the next refresh finds them again.
+
+On Linux, there is one exception: a drive or share that you mount by hand, without an entry in
+`/etc/fstab`. The folder where it was mounted is still there while it is away, so its files can look
+deleted. Turn off **Remove missing files** each time you refresh then. Otherwise the library forgets
+the files, and adds them as new ones once the drive is back. The refresh at the start of the app
+never forgets files.
+
+This happens with each such folder inside a library folder. If the drive is mounted at the library
+folder itself, its files stay as long as the folder below is empty. A single hidden file in it, such
+as `.directory`, makes them look deleted.
 
 While there are such files, **Navigation** has the row **Unavailable files**, which lists them
 together with the missing ones. If a drive is gone for good, select its files there, right-click
