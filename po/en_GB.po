@@ -10386,11 +10386,11 @@ msgid "Choose how the app looks and works (Ctrl+,)"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Edit the tags of the selected files (Ctrl+E)"
+msgid "Edit the tags of the selected files, or of all in the list if none is selected (Ctrl+E)"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Edit the selected files one after the other, with all of their tags (Ctrl+Shift+E)"
+msgid "Edit the selected files, or all in the list if none is selected, one after the other with all of their tags (Ctrl+Shift+E)"
 msgstr ""
 
 #: src/ui/library/window.rs src/ui/rename/window.rs
@@ -10398,7 +10398,7 @@ msgid "Rename Files"
 msgstr ""
 
 #: src/ui/library/window.rs
-msgid "Name the selected files after their tags (F2)"
+msgid "Name the selected files, or all in the list if none is selected, after their tags (F2)"
 msgstr ""
 
 #: src/ui/library/worker.rs

@@ -234,7 +234,8 @@ impl Library {
         let target = self.navigation.target();
         // A folder or drive under This device needs no index.
         let place = matches!(target, Some(Target::Place(_) | Target::Drive(_)));
-        let editable = (idle || place && free) && selected;
+        let opens = idle || place && free;
+        let editable = opens && selected;
         let lists_cd = state.live.as_ref().is_some_and(|live| live.cd().is_some());
         let refreshable = idle && !state.roots.is_empty();
         // Before the stored playlist is there, songs would end up in front of it.
@@ -253,13 +254,14 @@ impl Library {
             ("move-to-library", change && state.libraries.len() > 1),
             ("refresh", if place { free } else { refreshable }),
             ("refresh-folder", refreshable),
-            ("edit-tags", editable),
-            ("edit-in-wizard", editable),
+            // These take all files of the list if none is selected.
+            ("edit-tags", opens && rows > 0),
+            ("edit-in-wizard", opens && rows > 0),
             ("edit-subtracks", editable && self.selects_recording()),
             ("remove-subtracks", editable && files),
             ("calculate-replaygain", editable),
             // Without the index, nothing would do it.
-            ("rename-files", idle && selected),
+            ("rename-files", idle && rows > 0),
             // The library has to take the new files.
             ("convert-files", idle && selected),
             ("rip-songs", idle && selected),

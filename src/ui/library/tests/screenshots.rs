@@ -798,6 +798,8 @@ fn all_of(library: &Library, path: &str, summary: &str) {
     wait_for(|| library.summary.text() == summary);
     library.canvas.grab_focus();
     library.canvas.with_grid(Grid::select_all);
+    // This needs a selection. By then, the window has its size, which others take a part of.
+    wait_for(|| super::enabled(library, "convert-files"));
 }
 
 /// Whether a window has a label with this text.

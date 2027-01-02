@@ -7,8 +7,10 @@ This page shows how. Nothing on it changes a file before you choose **Save**, wh
 
 ## Open the files that you want to change
 
-Select the files in the **Files** panel and choose **Edit Tags** (Ctrl+E). The editor has a row for
-each of them. Open only the files that you mean to change, as a save looks at all open files.
+Select the files in the **Files** panel and choose **Edit Tags** (Ctrl+E). If none is selected, the
+editor opens all files in the list: choose an album in **Navigation**, for example, and then **Edit
+Tags**. The editor has a row for each file. Open only the files that you mean to change, as a save
+looks at all open files.
 
 The editor has columns of its own. Right-click a heading and choose
 [**Manage Columns**](./columns.md#choose-the-columns) to show other tags, or choose the preset

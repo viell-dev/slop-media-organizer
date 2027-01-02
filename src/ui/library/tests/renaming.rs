@@ -53,7 +53,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
 
     let (window, library) = start(app, &paths, &music, 5);
     assert_eq!(app.accels_for_action("win.rename-files"), ["F2"]);
-    assert!(!enabled(&library, "rename-files"), "nothing is selected");
+    take_all(&library);
     playlist::add(&library, &["three.flac", MIXED[0]]);
     wait_for_the_names(&library);
     trade_names(&library, &music);
@@ -429,6 +429,21 @@ fn wait_for_the_names(library: &Library) {
     assert!(!says(&window, working));
     window.close();
     wait_for(|| !window.is_visible());
+}
+
+/// Nothing is selected, so the window takes all files of the list.
+fn take_all(library: &Library) {
+    wait_for(|| enabled(library, "rename-files"));
+    activate(library, "rename-files");
+    let window = opened("Rename Files");
+    let is_song = |name: &str| Path::new(name).extension() == Some("flac".as_ref());
+    wait_for(|| {
+        let rows = tree(&window).into_iter();
+        rows.filter(|(_, name, _)| is_song(name)).count() == 5
+    });
+    press(&window, "Cancel");
+    wait_for(|| !window.is_visible());
+    assert_eq!(selected(library), Vec::<String>::new());
 }
 
 /// Two songs get the name of each other. The playlist and the selection stay with the songs.

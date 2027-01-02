@@ -36,6 +36,8 @@ Hold the pointer over a button without text to read what it does, with its key.
 | Ctrl+A           | Select all files of the list                            |
 | Right, Left      | Show and hide the [subtracks](./subtracks.md) of a file |
 
+If no file is selected, Ctrl+E, Ctrl+Shift+E and F2 take all files in the list.
+
 In the lists, the arrow keys, Home, End, Page Up and Page Down move, and Shift with them selects.
 In **Navigation**, Right and Left open and close an entry.
 
