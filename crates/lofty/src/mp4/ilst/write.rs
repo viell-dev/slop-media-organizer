@@ -656,7 +656,10 @@ fn write_atom_data_ref(
 ) -> Result<(), IlstEncodingError> {
 	match value {
 		AtomDataRef::UTF8(text) => write_data(DataType::Utf8, text.as_bytes(), writer),
-		AtomDataRef::UTF16(text) => write_data(DataType::Utf16, text.as_bytes(), writer),
+		AtomDataRef::UTF16(text) => {
+			let text: Vec<_> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+			write_data(DataType::Utf16, &text, writer)
+		},
 		AtomDataRef::Picture(pic) => write_picture(pic, writer),
 		AtomDataRef::SignedInteger(int) => write_signed_int(*int, int_len, writer),
 		AtomDataRef::UnsignedInteger(uint) => write_unsigned_int(*uint, writer),
@@ -832,6 +835,21 @@ mod tests {
 				expected: [255, 255, 255, 255],
 			},
 		}
+	}
+
+	#[test_log::test]
+	fn utf16_text_is_big_endian() {
+		let mut tag = Ilst::new();
+		tag.insert(Atom::new(
+			AtomIdent::Fourcc(*b"fooo"),
+			AtomData::UTF16(String::from("Å🎵")),
+		));
+
+		let mut written = Vec::new();
+		tag.dump_to(&mut written, WriteOptions::new()).unwrap();
+		// The size, the name, the type and the locale come first. There is no byte order mark.
+		let expected = b"\0\0\0\x16data\0\0\0\x02\0\0\0\0\0\xC5\xD8\x3C\xDF\xB5";
+		assert!(written.ends_with(expected), "{written:X?}");
 	}
 
 	#[test_log::test]

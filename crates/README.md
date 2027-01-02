@@ -42,6 +42,7 @@ Local changes to Lofty include the following.
 - The MP4 writer stores `stik`, `rtng`, `akID`, `itnu` and `hdvd` in one byte, and `tmpo`, `©mvi`
   and `©mvc` in two, as iTunes does. Upstream always takes four, of which FFmpeg only reads the
   first one. A value of `hdvd` above 1 stays a number.
+- The MP4 writer stores a text of the type UTF-16 in UTF-16. Upstream writes UTF-8 with that type.
 - The ID3 reader accepts a `POPM` rating without a play count and distinguishes an absent
   count from a count of zero.
 - The ID3 reader keeps separate `WCOM` and `WOAR` frames for each distinct address, also when a
