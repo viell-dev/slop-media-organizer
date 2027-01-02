@@ -24,15 +24,23 @@ pub(super) fn itself(path: &Path) -> io::Result<Stat> {
 }
 
 pub(super) fn now(path: &Path) -> io::Result<Stat> {
-    // A pipe would wait for another program.
-    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
-    let mut options = File::options();
-    options.read(true).custom_flags(flags.bits().cast_signed());
-    let stat = options.open(path)?.metadata()?;
+    let stat = open(path)?.metadata()?;
     if !stat.is_file() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     Ok(read(&stat))
+}
+
+/// Have the drive open a file, but no link.
+fn open(path: &Path) -> io::Result<File> {
+    // A pipe would wait for another program. If a program here has a file on a network drive open,
+    // such as the player, Linux shares its handle without asking the drive, even if the file is
+    // about to go. It only does that for programs that agree on `SYNC`, which changes nothing else
+    // for a file that is only read.
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::SYNC;
+    let mut options = File::options();
+    options.read(true).custom_flags(flags.bits().cast_signed());
+    options.open(path)
 }
 
 fn read(stat: &Metadata) -> Stat {
@@ -42,5 +50,21 @@ fn read(stat: &Metadata) -> Stat {
         modified: (stat.mtime(), stat.mtime_nsec()),
         changed: (stat.ctime(), stat.ctime_nsec()),
         links: stat.nlink(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rustix::fs::fcntl_getfl;
+
+    use super::*;
+
+    /// There is no network drive here to see what comes of it: a song that is about to go would
+    /// count as there.
+    #[test]
+    fn no_handle_of_another_program_answers_for_the_drive() -> io::Result<()> {
+        let file = tempfile::NamedTempFile::new()?;
+        assert!(fcntl_getfl(open(file.path())?)?.contains(OFlags::SYNC));
+        Ok(())
     }
 }

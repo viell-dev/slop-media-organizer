@@ -125,13 +125,15 @@ view, however long the list is, and tells screen readers what is in them.
    told why.
 
    On a network share, the last step can be two steps of the system if the file is open: the old
-   file gets another name first. If the connection breaks between them, the copy is all there is.
-   It can also break after them, before the answer is there. So after an error in that step, the
-   app looks which file the folder has. With the new one, the save has worked. With the old one,
-   the copy is deleted. If there is none, the copy gets its name. If the drive does not say, the
-   app asks again for about ten seconds. Then the copy stays, and its `.lock` file says which file
-   it is for. `pending.rs` later gives it that name or deletes it: while the app runs, or in the
-   next refresh of the folder.
+   file gets another name first. If the connection breaks between them, the copy is all there is. It
+   can also break after them, before the answer is there. If another computer has the file open too,
+   Linux can fail to replace it, but have it deleted once both have closed it. So after an error in
+   that step, the app looks which file the folder has, and has the drive open it, as Linux itself
+   may still say that it is there. With the new one, the save has worked. With the old one, the copy
+   is deleted. If there is none, the copy gets its name. If the drive does not say, or the file is
+   about to go, the app asks again for about ten seconds. Then the copy stays, and its `.lock` file
+   says which file it is for. `pending.rs` later gives it that name or deletes it: while the app
+   runs, or in the next refresh of the folder.
 5. **Remembering.** The index gets what the file has now, together with the values that only
    the library keeps.
 

@@ -37,12 +37,11 @@ impl Stat {
     }
 
     /// What a drive says now of the file at `path`. Linux can remember for a long time what a
-    /// network drive had there before the connection broke, so this opens the file. Only a handle
-    /// that the system still has from before could answer for the drive, and a broken connection
-    /// ends those.
+    /// network drive had there, so this has the drive open the file.
     ///
     /// # Errors
-    /// Fails if there is no file, or anything else, such as a folder or a link.
+    /// Fails if there is no file, or anything else, such as a folder or a link. A file that goes as
+    /// soon as the programs that have it open close it also counts as none.
     pub(crate) fn now(path: &Path) -> io::Result<Self> {
         system::now(path)
     }

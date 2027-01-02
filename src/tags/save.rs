@@ -175,8 +175,9 @@ impl Substitute {
 ///
 /// Not every drive replaces a file in one step. If it is open on a network share, Linux and this
 /// app on Windows first give it another name, and the connection can break before the copy has its
-/// own. It can also break before the answer is there. So an error does not say that nothing has
-/// changed.
+/// own. It can also break before the answer is there. If another computer has the file open too,
+/// Linux can fail to rename it but still have it deleted, so that it goes once all have closed it.
+/// So an error does not say that nothing has changed.
 ///
 /// The library has the values of before and of after until this returns, and only one of them is
 /// right once the file is there. So this waits for the drive, as a short break is over by then.
@@ -461,6 +462,18 @@ mod tests {
         assert_eq!((count(), read(&path)?.fields), (1, fields));
         let (gone, fields) = end(&|_| fs::remove_file(&path))?;
         gone?;
+        assert_eq!((count(), read(&path)?.fields), (1, fields));
+        // Nobody knows at first, and then the file goes.
+        let (later, fields) = end(&|_| {
+            fs::write(&path, "")?;
+            let path = path.clone();
+            thread::spawn(move || {
+                thread::sleep(WAIT / 4);
+                fs::remove_file(path)
+            });
+            Ok(())
+        })?;
+        later?;
         assert_eq!((count(), read(&path)?.fields), (1, fields));
 
         // Another program could be about to restore the file.
