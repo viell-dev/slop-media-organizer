@@ -11,7 +11,7 @@ use rustix::{
     fs::{
         AtFlags, CWD, FsWord, RenameFlags, StatxFlags, XattrFlags, fgetxattr, fgetxattr_query,
         flistxattr, flistxattr_query, fremovexattr, fsetxattr, fstatfs, fsync, renameat_with,
-        statfs, statx,
+        statx,
     },
     io::Errno,
 };
@@ -101,37 +101,56 @@ const SAFE: [FsWord; 6] = [
 /// The number of FAT.
 const FAT: FsWord = 0x4d44;
 
+/// What a drive needs for a file to take the place of another one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Drive {
+    /// It is one of those in [`SAFE`].
+    Safe,
+    Fat,
+    /// It can have neither of the two files for a while, or does not say what it is.
+    Other,
+}
+
+impl Drive {
+    /// Ask for the drive of a file. A share can take long to answer.
+    pub(crate) fn of(file: &File) -> Self {
+        match fstatfs(file).map(|drive| drive.f_type) {
+            Ok(FAT) => Self::Fat,
+            Ok(number) if SAFE.contains(&number) => Self::Safe,
+            _ => Self::Other,
+        }
+    }
+
+    /// Keep the file that is to be replaced open where that helps. FAT gives the space of a file
+    /// away once nothing has it open, and the drive can know that before it knows the new file.
+    pub(super) fn keep(self, source: File) -> Option<File> {
+        (self == Self::Fat).then_some(source)
+    }
+
+    /// Have the drive write that a file took the place of another one, if it could otherwise have
+    /// neither of them when it is pulled out. Linux writes that up to a minute later on FAT and
+    /// NTFS.
+    ///
+    /// # Errors
+    /// Fails if the drive cannot write it, such as when it is gone.
+    pub(crate) fn sync(self, file: &Path) -> io::Result<()> {
+        if self == Self::Safe {
+            return Ok(());
+        }
+        File::open(file)?.sync_all()?;
+        // The folder can still have the name of the copy, for the same content.
+        let folder = file.parent().ok_or(io::ErrorKind::InvalidFilename)?;
+        match fsync(File::open(folder)?) {
+            // Not every drive writes a folder on its own.
+            Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => Ok(()),
+            result => Ok(result?),
+        }
+    }
+}
+
 /// Put the copy in the place of the file.
 pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
     fs::rename(copy, target)
-}
-
-/// Keep the file that is to be replaced open where that helps. FAT gives the space of a file away
-/// once nothing has it open, and the drive can know that before it knows the new file.
-pub(super) fn keep(source: File) -> Option<File> {
-    fstatfs(&source)
-        .is_ok_and(|drive| drive.f_type == FAT)
-        .then_some(source)
-}
-
-/// Have the drive write that a file took the place of another one, if it could otherwise have
-/// neither of them when it is pulled out. Linux writes that up to a minute later on FAT and NTFS.
-///
-/// # Errors
-/// Fails if the drive cannot write it, such as when it is gone.
-pub(crate) fn sync(file: &Path) -> io::Result<()> {
-    // A share that does not answer any more has done its part.
-    if !statfs(file).is_ok_and(|drive| !SAFE.contains(&drive.f_type)) {
-        return Ok(());
-    }
-    File::open(file)?.sync_all()?;
-    // The folder can still have the name of the copy, for the same content.
-    let folder = file.parent().ok_or(io::ErrorKind::InvalidFilename)?;
-    match fsync(File::open(folder)?) {
-        // Not every drive writes a folder on its own.
-        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => Ok(()),
-        result => Ok(result?),
-    }
 }
 
 /// Give a copy the attributes that programs have set on a file.
@@ -264,6 +283,23 @@ mod tests {
             fs::remove_file(&new)?;
             place(&new, &name).unwrap_err();
             assert!(!name.exists());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_drive_that_says_nothing_has_to_write_the_file() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac")?;
+        for drive in [Drive::of(&File::open(&path)?), Drive::Fat, Drive::Other] {
+            drive.sync(&path)?;
+        }
+        // Linux has many file systems that the app does not know, such as this one.
+        assert_eq!(Drive::of(&File::open("/proc/version")?), Drive::Other);
+        fs::remove_file(&path)?;
+        Drive::Safe.sync(&path)?;
+        for drive in [Drive::Fat, Drive::Other] {
+            let error = drive.sync(&path).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
         }
         Ok(())
     }

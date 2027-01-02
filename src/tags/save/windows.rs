@@ -219,27 +219,46 @@ pub(super) fn replace(copy: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
-/// A file that is open here cannot be replaced.
-pub(super) fn keep(source: File) -> Option<File> {
-    drop(source);
-    None
+/// What a drive needs for a file to take the place of another one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Drive {
+    /// It has the old or the new file at any moment, or at least the copy, which the next refresh
+    /// puts in the place of the file. That is so for NTFS.
+    Safe,
+    /// It can have none of them for a while, or does not say what it is.
+    Other,
 }
 
-/// Have the drive write that a file took the place of another one, if it could otherwise have
-/// neither of them when it is pulled out. Windows can write that half a minute later on FAT and
-/// exFAT, unless it expects that the drive is pulled out at any time, as it does with most sticks.
-///
-/// NTFS does not need this. It has the old or the new file, or at least the copy, which the next
-/// refresh puts in the place of the file.
-///
-/// # Errors
-/// Fails if the drive cannot write it, such as when it is gone.
-pub(crate) fn sync(file: &Path) -> io::Result<()> {
-    // A share that does not answer any more has done its part.
-    if !file_system(file).is_ok_and(|name| name != "NTFS") {
-        return Ok(());
+impl Drive {
+    /// Ask for the drive of a file. A share can take long to answer.
+    pub(crate) fn of(file: &File) -> Self {
+        if file_system(file).is_ok_and(|name| name == "NTFS") {
+            Self::Safe
+        } else {
+            Self::Other
+        }
     }
-    write_out(file)
+
+    /// A file that is open here cannot be replaced.
+    #[expect(clippy::unused_self, reason = "it depends on the drive on Linux")]
+    pub(super) fn keep(self, source: File) -> Option<File> {
+        drop(source);
+        None
+    }
+
+    /// Have the drive write that a file took the place of another one, if it could otherwise have
+    /// neither of them when it is pulled out. Windows can write that half a minute later on FAT and
+    /// exFAT, unless it expects that the drive is pulled out at any time, as it does with most
+    /// sticks.
+    ///
+    /// # Errors
+    /// Fails if the drive cannot write it, such as when it is gone.
+    pub(crate) fn sync(self, file: &Path) -> io::Result<()> {
+        match self {
+            Self::Safe => Ok(()),
+            Self::Other => write_out(file),
+        }
+    }
 }
 
 /// Have the drive of a file write it, with the folders that it is in and where its content is.
@@ -254,9 +273,7 @@ fn write_out(file: &Path) -> io::Result<()> {
 
 /// The name of the file system that has a file.
 #[expect(unsafe_code, reason = "the standard library has no call for this")]
-fn file_system(file: &Path) -> io::Result<String> {
-    // No other program can keep the app from asking this.
-    let file = File::options().access_mode(0).open(file)?;
+fn file_system(file: &File) -> io::Result<String> {
     let mut name = [0; 32];
     // SAFETY: The handle is open until the call returns, which only writes to `name`.
     unsafe {
@@ -679,7 +696,7 @@ mod tests {
     #[test]
     fn a_drive_writes_a_file_that_others_may_not_change() -> Result<(), Failure> {
         let (_dir, path) = fixture("flac")?;
-        let name = file_system(&path)?;
+        let name = file_system(&File::open(&path)?)?;
         assert!(!name.is_empty() && !name.contains('\0'), "{name:?}");
         write_out(&path)?;
         let reading = testing::keep(&path, FILE_SHARE_READ);

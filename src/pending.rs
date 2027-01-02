@@ -15,7 +15,7 @@ use tempfile::{Builder, NamedTempFile, TempPath};
 use crate::{
     issues::is_in_use,
     stat::Stat,
-    tags::save::{rename, sync},
+    tags::save::{Drive, rename},
 };
 
 // A leading dot can leave even the finished file hidden on a Samba share.
@@ -223,12 +223,12 @@ pub(crate) fn is_ours(name: &OsStr) -> bool {
 /// Only a matching pair of regular files, still with the recorded identity, can go, or what is empty
 /// and old. A busy lock or an inaccessible file is a reason to leave both for a later refresh.
 pub(crate) fn clean(path: &Path) -> io::Result<Option<OsString>> {
-    clean_with(path, sync)
+    clean_with(path, Drive::sync)
 }
 
 fn clean_with(
     path: &Path,
-    sync: impl FnOnce(&Path) -> io::Result<()>,
+    sync: impl FnOnce(Drive, &Path) -> io::Result<()>,
 ) -> io::Result<Option<OsString>> {
     if !path.file_name().is_some_and(is_ours) || !path.symlink_metadata()?.is_file() {
         return Ok(None);
@@ -264,11 +264,12 @@ fn clean_with(
                     if other.size != size {
                         return Ok(None);
                     }
+                    let drive = Drive::of(&lock);
                     put_back(&copy, &file)?;
                     // The next refresh removes one that stays.
                     let _ = fs::remove_file(path);
                     // The file has its name, also if the drive goes before it has written that.
-                    let _ = sync(&file);
+                    let _ = sync(drive, &file);
                     return Ok(Some(name.into()));
                 }
             }
@@ -426,7 +427,7 @@ mod tests {
         let lock = left(&song, "new tags")?;
         assert_eq!(clean(&lock.with_extension(COPY))?, None, "the lock tells");
         let written = Cell::new(false);
-        let found = clean_with(&lock, |file| {
+        let found = clean_with(&lock, |_, file| {
             assert_eq!((file, lock.exists()), (song.as_path(), false));
             written.set(true);
             Err(io::ErrorKind::NotConnected.into())
