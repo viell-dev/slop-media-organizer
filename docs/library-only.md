@@ -38,8 +38,9 @@ Files under **This device** that are in no library folder only take what they ca
 
 These values belong to the file as the library knows it.
 
-- **They stay with a file that you rename or move**, in the app or with another program, as
-  [the library knows the file again](./library.md).
+- **They stay with a file that you rename or move**, in the app or with another program, as [the
+  library knows the file again](./library.md#when-files-change-on-your-drive). If the other program
+  has changed the file as well, they stay with its old entry, which is marked as missing.
 - **Other programs do not see them**, and neither does the app on another computer.
 - **If another program gives the file a value for the tag**, the value in the file counts.
 - **If the file can hold the value later**, because it got other tags or you gave the tag
