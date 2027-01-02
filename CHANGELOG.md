@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Linux, if only the capitals in a file or folder name change on a network share or a USB drive,
+  **Refresh** now keeps the song and its tags in the library instead of adding it again
+  ([#753](https://github.com/viell-dev/slop-media-organizer/issues/753)).
+
 ## [0.1.0-beta.6] - 2027-01-02
 
 The sixth beta. If one of your fields holds a CUE sheet or an XML list, you can add it to
