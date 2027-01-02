@@ -1682,7 +1682,8 @@ fn rule(
     }
     if replaces {
         rule.push(
-            tr!("A save changes a field of the sample file to the value that is shown.").to_owned(),
+            tr!("Saving will change a field of the sample file to the value that is shown.")
+                .to_owned(),
         );
     }
     if field == Field::Pictures {

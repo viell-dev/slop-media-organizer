@@ -137,7 +137,7 @@ from MusicBrainz, and nothing is written before you save.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/screenshots/edit-tags-dark.png">
-  <img src="./docs/screenshots/edit-tags.png" alt="The tag editor with the title &quot;Edit Tags of 5 Files&quot;. The title of the fifth song now reads &quot;Paper Boats&quot;, and its cell is marked. The line at the bottom says &quot;A save changes 1 edited file&quot;.">
+  <img src="./docs/screenshots/edit-tags.png" alt="The tag editor with the title &quot;Edit Tags of 5 Files&quot;. The title of the fifth song now reads &quot;Paper Boats&quot;, and its cell is marked. The line at the bottom says &quot;Saving will change 1 edited file&quot;.">
 </picture>
 
 [Edit tags in the table](https://viell-dev.github.io/slop-media-organizer/edit-tags) ·

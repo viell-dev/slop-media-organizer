@@ -979,7 +979,8 @@ fn a_disc_in_a_drive_is_copied_whole() {
         let mut selection = Selection::new(scene.songs.clone(), Custom::default(), shared, library);
         selection.plan(template, &Replacements::default())
     };
-    let drive = "Its folder is a drive, so it can only be copied.";
+    let drive = "The disc can only be copied, as its files are directly on a drive and not in a folder \
+                 that can be renamed or moved.";
     assert_eq!(plan(&loose()).songs[0].errors[0], drive);
     let into = Template {
         place: Place::Folder(scene.at("Music")),

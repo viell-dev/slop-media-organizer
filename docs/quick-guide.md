@@ -83,7 +83,7 @@ In the pictures, one title of the album _Night Ferry_ has a small letter where a
    column for each tag.
 3. Double-click the cell that you want to change, type the new text, and press Enter.
 
-![The tag editor with the title "Edit Tags of 5 Files". The title of the fifth song now reads "Paper Boats", and its cell is marked. The line at the bottom says "A save changes 1 edited file".](./screenshots/edit-tags.png)
+![The tag editor with the title "Edit Tags of 5 Files". The title of the fifth song now reads "Paper Boats", and its cell is marked. The line at the bottom says "Saving will change 1 edited file".](./screenshots/edit-tags.png)
 
 The mark on the cell shows that this edit is not saved yet. So far, nothing has changed in the
 file. **Undo** takes back one edit after the other. **Cancel** closes the editor without saving,

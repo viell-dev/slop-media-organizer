@@ -2318,9 +2318,9 @@ msgstr[1] ""
 msgid "{files} and {last}"
 msgstr ""
 
-#. Translators: “it” is a disc in the Rename Files preview.
+#. Translators: This is the case for a DVD in its drive, for example.
 #: src/rename/plan.rs
-msgid "Its folder is a drive, so it can only be copied."
+msgid "The disc can only be copied, as its files are directly on a drive and not in a folder that can be renamed or moved."
 msgstr ""
 
 #: src/rename/plan.rs
@@ -8088,7 +8088,7 @@ msgid "Choose Ignore to keep binary data or Remove to delete it."
 msgstr ""
 
 #: src/ui/custom_tags/dialog.rs
-msgid "A save changes a field of the sample file to the value that is shown."
+msgid "Saving will change a field of the sample file to the value that is shown."
 msgstr ""
 
 #. Translators: Pictures is the name of a tag.
@@ -8114,7 +8114,7 @@ msgid "Are you sure you want to delete “{name}”?"
 msgstr ""
 
 #: src/ui/editor.rs
-msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
+msgid "Saving also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
 msgstr ""
 
 #: src/ui/editor.rs
@@ -8172,7 +8172,7 @@ msgstr[1] ""
 msgid "Edit Tags of {files} and {subtracks}"
 msgstr ""
 
-#. Translators: Part of “A save changes 2 edited files and 3 others”.
+#. Translators: Part of “Saving will change 2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{files} edited file"
@@ -8180,7 +8180,7 @@ msgid_plural "{files} edited files"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+#. Translators: Part of “Saving will change 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{songs} edited subtrack"
@@ -8188,7 +8188,7 @@ msgid_plural "{songs} edited subtracks"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: Part of “A save changes 2 edited files and 3 others”.
+#. Translators: Part of “Saving will change 2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{others} other"
@@ -8196,7 +8196,7 @@ msgid_plural "{others} others"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+#. Translators: Part of “Saving will change 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{others} other file"
@@ -8206,27 +8206,27 @@ msgstr[1] ""
 
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {others} file without an edit"
-msgid_plural "A save changes {others} files without an edit"
+msgid "Saving will change {others} file without an edit"
+msgid_plural "Saving will change {others} files without an edit"
 msgstr[0] ""
 msgstr[1] ""
 
 #. Translators: {edited} is “2 edited files” or “3 edited subtracks”.
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {edited}"
+msgid "Saving will change {edited}"
 msgstr ""
 
 #. Translators: The values include the nouns: “2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {first} and {last}"
+msgid "Saving will change {first} and {last}"
 msgstr ""
 
 #. Translators: “1 edited file, 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {first}, {second} and {last}"
+msgid "Saving will change {first}, {second} and {last}"
 msgstr ""
 
 #: src/ui/editor/gain.rs
@@ -8394,7 +8394,7 @@ msgid "No issues"
 msgstr ""
 
 #: src/ui/issues.rs
-msgid "A save does nothing beyond the edits that are shown"
+msgid "Saving does nothing beyond the edits that are shown"
 msgstr ""
 
 #: src/ui/issues.rs
@@ -12396,18 +12396,16 @@ msgstr ""
 msgid "_Previous"
 msgstr ""
 
-#. Translators: Alt+P is the underlined letter of _Previous.
 #: src/ui/wizard.rs
-msgid "Go to the file before (Alt+P or Page Up)"
+msgid "Go to the file before (Page Up)"
 msgstr ""
 
 #: src/ui/wizard.rs
 msgid "_Next"
 msgstr ""
 
-#. Translators: Alt+N is the underlined letter of _Next.
 #: src/ui/wizard.rs
-msgid "Go to the next file (Alt+N or Page Down)"
+msgid "Go to the next file (Page Down)"
 msgstr ""
 
 #. Translators: The place of the current file among all files.

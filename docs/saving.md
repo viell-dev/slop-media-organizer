@@ -19,7 +19,7 @@ A save does three things in each open file.
   ID3v2 tag of an older version becomes version 2.4.
 
 The last two also happen in open files that you have not edited at all. The line at the bottom of
-the editor says so before you save, as in "A save changes 1 edited file and 2 others". A file in
+the editor says so before you save, as in "Saving will change 1 edited file and 2 others". A file in
 which nothing would change is not written. To leave the others alone, open only the files that
 you want to change.
 

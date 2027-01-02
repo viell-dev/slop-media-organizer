@@ -239,8 +239,9 @@ impl Selection {
     /// paths of the folders that stay where they are.
     fn of_disc(song: &Song, disc: &Path, places: &(Mounts, Vec<PathBuf>)) -> OfDisc {
         const DRIVE: &str = tr_mark!(
-            // Translators: “it” is a disc in the Rename Files preview.
-            "Its folder is a drive, so it can only be copied."
+            // Translators: This is the case for a DVD in its drive, for example.
+            "The disc can only be copied, as its files are directly on a drive and not in a folder \
+             that can be renamed or moved."
         );
         let (mounts, kept) = places;
         let name = disc.file_name().unwrap_or(disc.as_os_str()).display();

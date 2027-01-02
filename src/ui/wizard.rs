@@ -937,16 +937,8 @@ impl Header {
                 .focus_on_click(false)
                 .build()
         };
-        let previous = button(
-            tr!("_Previous"),
-            // Translators: Alt+P is the underlined letter of _Previous.
-            tr!("Go to the file before (Alt+P or Page Up)"),
-        );
-        let next = button(
-            tr!("_Next"),
-            // Translators: Alt+N is the underlined letter of _Next.
-            tr!("Go to the next file (Alt+N or Page Down)"),
-        );
+        let previous = button(tr!("_Previous"), tr!("Go to the file before (Page Up)"));
+        let next = button(tr!("_Next"), tr!("Go to the next file (Page Down)"));
         let place = gtk::Label::builder().css_classes(["heading"]).build();
         let name = gtk::Label::builder().xalign(0.0).build();
         super::dialog::shorten(&name);
