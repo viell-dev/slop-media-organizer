@@ -24,7 +24,7 @@ use windows::{
             COMPRESSION_FORMAT_DEFAULT, COMPRESSION_FORMAT_NONE, COPYFILE_FLAGS,
             COPYPROGRESSROUTINE_PROGRESS, CopyFileExW, FILE_ATTRIBUTE_COMPRESSED,
             FILE_ATTRIBUTE_ENCRYPTED, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM,
-            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA,
+            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_DATA, GetVolumeInformationByHandleW,
             LPPROGRESS_ROUTINE_CALLBACK_REASON, MOVE_FILE_FLAGS, MoveFileExW, PROGRESS_CANCEL,
             PROGRESS_CONTINUE, READ_CONTROL, WRITE_DAC,
         },
@@ -37,7 +37,7 @@ use windows::{
 };
 
 use super::{Copying, Error, OLD, Pending, cannot_create};
-use crate::{paths, pending, tags::error::Displaced};
+use crate::{issues::is_in_use, paths, pending, rename::sync_drive, tags::error::Displaced};
 
 /// Open the file that is to be replaced. No other program can write to it until it is closed, and
 /// this fails if one could already. The player can go on reading it.
@@ -225,10 +225,46 @@ pub(super) fn keep(source: File) -> Option<File> {
     None
 }
 
-/// The drive writes that a file took the place of another one when it gets to it.
-#[expect(clippy::unnecessary_wraps, reason = "Linux can fail here")]
-pub(crate) fn sync(_file: &Path) -> io::Result<()> {
-    Ok(())
+/// Have the drive write that a file took the place of another one, if it could otherwise have
+/// neither of them when it is pulled out. Windows can write that half a minute later on FAT and
+/// exFAT, unless it expects that the drive is pulled out at any time, as it does with most sticks.
+///
+/// NTFS does not need this. It has the old or the new file, or at least the copy, which the next
+/// refresh puts in the place of the file.
+///
+/// # Errors
+/// Fails if the drive cannot write it, such as when it is gone.
+pub(crate) fn sync(file: &Path) -> io::Result<()> {
+    // A share that does not answer any more has done its part.
+    if !file_system(file).is_ok_and(|name| name != "NTFS") {
+        return Ok(());
+    }
+    write_out(file)
+}
+
+/// Have the drive of a file write it, with the folders that it is in and where its content is.
+fn write_out(file: &Path) -> io::Result<()> {
+    match File::options().write(true).open(file) {
+        // Windows only does this for a file that can be changed. Another program may read the new
+        // one already, and not let others change it.
+        Err(error) if is_in_use(&error) => sync_drive(file),
+        file => file?.sync_all(),
+    }
+}
+
+/// The name of the file system that has a file.
+#[expect(unsafe_code, reason = "the standard library has no call for this")]
+fn file_system(file: &Path) -> io::Result<String> {
+    // No other program can keep the app from asking this.
+    let file = File::options().access_mode(0).open(file)?;
+    let mut name = [0; 32];
+    // SAFETY: The handle is open until the call returns, which only writes to `name`.
+    unsafe {
+        let handle = HANDLE(file.as_raw_handle());
+        GetVolumeInformationByHandleW(handle, None, None, None, None, Some(&mut name))
+    }?;
+    let end = name.iter().position(|unit| *unit == 0);
+    Ok(String::from_utf16_lossy(&name[..end.unwrap_or(name.len())]))
 }
 
 /// Give a file another name in its folder, which a share does even if it is open.
@@ -422,7 +458,7 @@ mod tests {
     };
     use crate::{
         tags::{Field::Title, tests::fixture},
-        testing::shared,
+        testing::{self, shared},
     };
 
     fn run(program: &str, file: &Path, arguments: &[&str]) {
@@ -636,6 +672,26 @@ mod tests {
         );
         assert_eq!(fs::read(&path)?, b"Another file");
         assert_eq!(fs::read(&old)?, original);
+        Ok(())
+    }
+
+    /// The Explorer and others look into a new file at once.
+    #[test]
+    fn a_drive_writes_a_file_that_others_may_not_change() -> Result<(), Failure> {
+        let (_dir, path) = fixture("flac")?;
+        let name = file_system(&path)?;
+        assert!(!name.is_empty() && !name.contains('\0'), "{name:?}");
+        write_out(&path)?;
+        let reading = testing::keep(&path, FILE_SHARE_READ);
+        let change = File::options().write(true).open(&path);
+        assert!(is_in_use(&change.unwrap_err()));
+        write_out(&path)?;
+        drop(reading);
+        fs::remove_file(&path)?;
+        assert_eq!(
+            write_out(&path).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
         Ok(())
     }
 
