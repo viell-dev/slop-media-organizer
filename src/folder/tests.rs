@@ -245,7 +245,7 @@ fn a_cancelled_scan_stops_before_the_next_folder() {
         root,
         true,
         &[],
-        |_| {},
+        |_| None,
         |_| false,
         || {
             asked += 1;
@@ -282,7 +282,7 @@ fn a_scan_hands_over_the_files_of_a_folder_before_it_reads_the_next() {
         false
     };
     let take = |file: super::scan::Media| steps.borrow_mut().push(slashes(&file.path));
-    super::scan::walk(root, true, &[], |_| {}, |_| false, next, take).unwrap();
+    super::scan::walk(root, true, &[], |_| None, |_| false, next, take).unwrap();
     assert_eq!(
         steps.into_inner(),
         [
@@ -310,7 +310,7 @@ fn a_scan_can_be_stopped_before_it_looks_into_an_image() {
             asked == last
         };
         let scan =
-            super::scan::walk(dir.path(), true, &[], |_| {}, |_| false, stopped, |_| {}).unwrap();
+            super::scan::walk(dir.path(), true, &[], |_| None, |_| false, stopped, |_| {}).unwrap();
         assert_eq!(scan.is_some(), finds, "{last}");
     }
 }

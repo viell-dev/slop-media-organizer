@@ -25,6 +25,12 @@ uses [Semantic Versioning](https://semver.org/).
 - On Linux, **Undo Last Rename** also deletes the copies that **Rename Files** has made on a network
   share. They stayed with "has changed since it was copied", although nothing had changed them
   ([#761](https://github.com/viell-dev/slop-media-organizer/issues/761)).
+- A song on a network share is no longer lost if the connection breaks just when a save replaces it
+  while somebody plays it, also in the app itself. This could happen on Linux. The app deleted the
+  copy with the new tags, though that can be all that is left of the song. Now the copy stays, and
+  gets the name of the song once the share is there again, or with the next refresh. What only the
+  library has stays as well, and fits to the new tags
+  ([#755](https://github.com/viell-dev/slop-media-organizer/issues/755)).
 
 ## [0.1.0-beta.6] - 2027-01-02
 

@@ -70,9 +70,9 @@ Close the app before any of these.
   [subtracks](./subtracks.md#mark-the-songs-of-a-recording) there.
 - **The folder `incoming`** in a library folder, for
   [new files](./renaming.md#new-files-wait-in-the-folder-incoming).
-- **An unfinished copy** named `~media-organizer-….tmp`, with a `.lock` file, if a save was
-  interrupted, or another program had the copy open. [Known
-  limits](./limits.md#editing-and-saving) says how they go.
+- **A copy** named `~media-organizer-….tmp`, with a `.lock` file, if a save was interrupted, or
+  another program had the copy open. [Known limits](./limits.md#editing-and-saving) says how they
+  go, and when the copy is all there is of a file.
 
 Everything else that the app changes in your music folders is what you ask for: a save, a rename,
 a conversion, a rip or a delete.

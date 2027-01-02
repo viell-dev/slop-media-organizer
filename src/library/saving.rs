@@ -317,7 +317,10 @@ impl Job {
         // Refusing a write to a file that can still be read is a different problem.
         let is_access = matches!(
             error,
-            tags::Error::Io(_) | tags::Error::NotWritable | tags::Error::Unreadable(_)
+            tags::Error::Io(_)
+                | tags::Error::Unsettled(_)
+                | tags::Error::NotWritable
+                | tags::Error::Unreadable(_)
         );
         let why = is_access.then(again).and_then(Result::err);
         (error.describe(custom), None, why)
@@ -598,10 +601,12 @@ impl Saver {
         }
         let mut unavailable = None;
         let result = result.map_err(|failure| {
+            // Then the tags can have changed, or change later.
+            let unsettled = matches!(failure, Failure::Tags(tags::Error::Unsettled(_)));
             let (reason, now, why) = job.explain(failure, custom);
             tags = now.or_else(|| tags.take());
             unavailable = why;
-            if !job.has_both() {
+            if !job.has_both() || unsettled {
                 return reason;
             }
             tr!(
@@ -809,6 +814,8 @@ fn save_together(
     let failure = match store.stage_after(file, &outgoing, &incoming, done) {
         Ok(staged) => match replace() {
             Ok(()) => return staged.commit().map_err(|error| not_kept(&error)),
+            // The file can have its new tags by now, or get them later. The values are for both.
+            Err(error @ tags::Error::Unsettled(_)) => return Err(Failure::Tags(error)),
             Err(error) => Failure::Tags(error),
         },
         Err(error) => not_kept(&error),

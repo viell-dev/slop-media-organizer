@@ -1,18 +1,18 @@
 //! A save, conversion or rip that has yet to put a file in its place.
 
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use tempfile::{Builder, NamedTempFile, TempPath};
 
-use crate::{issues::is_in_use, stat::Stat};
+use crate::{issues::is_in_use, stat::Stat, tags::save::rename};
 
 // A leading dot can leave even the finished file hidden on a Samba share.
 const PREFIX: &str = "~media-organizer-";
@@ -21,15 +21,18 @@ const LOCK: &str = "lock";
 const COPY: &str = "tmp";
 const DIGITS: usize = 16;
 
-/// How often to look whether another program has let go of a copy, and for how long.
+/// The most that a lock can say, which is more than any drive takes as a name.
+const LARGEST: u64 = 4096;
+
+/// How long to wait before the first and between later looks at the copies that could not go yet.
 const PAUSE: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(60);
 
 /// How old an empty copy is once no app can still be about to fill it, also if a clock is wrong.
 const LEFT: Duration = Duration::from_hours(24);
 
-/// The locks of copies that another program keeps, and since when.
-static KEPT: Mutex<Vec<(PathBuf, Instant)>> = Mutex::new(Vec::new());
+/// The locks of copies that another program keeps, or that can be all there is of a file.
+static KEPT: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 /// A copy that is removed when this is dropped, unless it is in its place by then.
 #[derive(Debug)]
@@ -39,6 +42,32 @@ pub(crate) struct Pending {
 }
 
 impl Pending {
+    /// Note that the copy is complete, and which file in its folder it is about to replace. Should that
+    /// stop halfway, [`clean`] can do the rest. Without a lock there is nowhere to note it. Returns
+    /// what the copy is.
+    ///
+    /// # Errors
+    /// Fails on I/O errors. Nothing may replace the file then, and the copy can go.
+    pub(crate) fn complete(&mut self, file: &Path) -> io::Result<Stat> {
+        let stat = Stat::itself(&self.path)?;
+        if let Some(lock) = &mut self.lock {
+            // Without a name, nothing touches the copy any more. Linux has names that are no text.
+            let name = file.file_name().and_then(OsStr::to_str).unwrap_or_default();
+            lock.write_all(format!(" {:0DIGITS$x} {name}\n", stat.size).as_bytes())?;
+            lock.as_file().sync_all()?;
+        }
+        Ok(stat)
+    }
+
+    /// Leave the copy and its lock where they are, as the file can be gone. They go, or the copy gets
+    /// its name, as soon as the drive says which.
+    pub(crate) fn leave(mut self) {
+        self.path.disable_cleanup(true);
+        if let Some(lock) = self.lock.take() {
+            settle_later(release(lock));
+        }
+    }
+
     /// Leave the copy alone, as it has got its name.
     pub(crate) fn placed(mut self) {
         self.path.disable_cleanup(true);
@@ -59,7 +88,7 @@ impl Drop for Pending {
                 // Without its lock, nothing would say later that the copy can go.
                 let lock = release(lock);
                 if is_in_use(&error) {
-                    remove_later(lock);
+                    settle_later(lock);
                 }
             }
             _ => unlock(lock),
@@ -71,7 +100,7 @@ impl Drop for Pending {
 fn unlock(lock: NamedTempFile) {
     let lock = release(lock);
     if fs::remove_file(&lock).is_err_and(|error| is_in_use(&error)) {
-        remove_later(lock);
+        settle_later(lock);
     }
 }
 
@@ -81,29 +110,35 @@ fn release(mut lock: NamedTempFile) -> PathBuf {
     lock.path().to_owned()
 }
 
-/// Remove a lock and its copy, if that is still there, when the program that keeps one of them lets go.
-/// If that takes long or the app ends, the next refresh of the folder does it.
-fn remove_later(lock: PathBuf) {
-    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
-    kept.push((lock, Instant::now()));
+/// [Clean up](clean) a lock and its copy once the program that keeps one of them lets go, or the drive
+/// is there again. If the app ends before that, the next refresh of the folder does it.
+fn settle_later(lock: PathBuf) {
+    let locks = || KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = locks();
+    kept.push(lock);
     if kept.len() > 1 {
         // The thread for the others is still there.
         return;
     }
-    let remove = || {
+    let settle = move || {
+        let mut pause = PAUSE;
         loop {
-            thread::sleep(PAUSE);
-            let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
-            kept.retain(|(lock, since)| {
-                since.elapsed() < LONGEST && clean(lock).is_err_and(|error| is_in_use(&error))
+            thread::sleep(pause);
+            pause = (pause * 2).min(LONGEST);
+            // A drive that does not answer can take long, and no save is to wait for that.
+            let waiting = locks().clone();
+            let (done, _): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|lock| {
+                clean(lock).map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |_| true)
             });
+            let mut kept = locks();
+            kept.retain(|lock| !done.contains(lock));
             if kept.is_empty() {
                 return;
             }
         }
     };
     let thread = thread::Builder::new().name("unfinished copies".into());
-    if thread.spawn(remove).is_err() {
+    if thread.spawn(settle).is_err() {
         kept.clear();
     }
 }
@@ -177,48 +212,131 @@ pub(crate) fn is_ours(name: &OsStr) -> bool {
         && random.bytes().all(|c| c.is_ascii_alphanumeric())
 }
 
+/// Remove a copy that a save, conversion or rip has left behind, and its lock. If the copy is complete
+/// and the file that it was to replace is gone, it gets that name instead, which is returned then.
+///
 /// Only a matching pair of regular files, still with the recorded identity, can go, or what is empty
 /// and old. A busy lock or an inaccessible file is a reason to leave both for a later refresh.
-pub(crate) fn clean(path: &Path) -> io::Result<()> {
+pub(crate) fn clean(path: &Path) -> io::Result<Option<OsString>> {
     if !path.file_name().is_some_and(is_ours) || !path.symlink_metadata()?.is_file() {
-        return Ok(());
+        return Ok(None);
     }
     if is_left(path)? {
-        return fs::remove_file(path);
+        fs::remove_file(path)?;
+        return Ok(None);
     }
     if path.extension().is_none_or(|ext| ext != LOCK) {
-        return Ok(());
+        return Ok(None);
     }
     let mut lock = File::options().read(true).write(true).open(path)?;
     lock.try_lock()?;
     let stat = Stat::of(&lock)?;
-    let prefix = owner(&stat)?;
-    let size = prefix.len() + DIGITS;
-    if stat.links != 1 || stat.size != size as u64 {
-        return Ok(());
+    if stat.links != 1 || stat.size > LARGEST {
+        return Ok(None);
     }
-    let mut found = vec![0; size];
-    lock.read_exact(&mut found)?;
-    let Some(id) = found.strip_prefix(prefix.as_bytes()) else {
-        return Ok(());
+    let mut text = Vec::new();
+    lock.read_to_end(&mut text)?;
+    let Some(known) = Known::of(&text, &owner(&stat)?) else {
+        return Ok(None);
     };
-    if !id.iter().all(u8::is_ascii_hexdigit) {
-        return Ok(());
-    }
     let copy = path.with_extension(COPY);
     match copy.symlink_metadata() {
         Ok(kind) if kind.is_file() => {
             let other = Stat::itself(&copy)?;
-            if other.links != 1 || other.id.0 != stat.id.0 || id != number(&other).as_bytes() {
-                return Ok(());
+            if other.links != 1 || other.id.0 != stat.id.0 || known.copy != number(&other) {
+                return Ok(None);
+            }
+            if let Some((size, name)) = known.complete {
+                let file = path.with_file_name(name);
+                if look(&file)?.is_none() {
+                    if other.size != size {
+                        return Ok(None);
+                    }
+                    put_back(&copy, &file)?;
+                    // The next refresh removes one that stays.
+                    let _ = fs::remove_file(path);
+                    return Ok(Some(name.into()));
+                }
             }
             fs::remove_file(copy)?;
         }
         // The copy may have reached its destination just before the crash.
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        _ => return Ok(()),
+        _ => return Ok(None),
     }
-    fs::remove_file(path)
+    fs::remove_file(path)?;
+    Ok(None)
+}
+
+/// What a lock says of its copy.
+struct Known<'a> {
+    /// The number of the file, as [`number`] writes it.
+    copy: &'a str,
+    /// The size of the copy and the name of the file that it was to replace, once it was complete.
+    /// Earlier versions did not note that, and leave a copy alone that has it.
+    complete: Option<(u64, &'a str)>,
+}
+
+impl<'a> Known<'a> {
+    /// Read a lock that begins with its `owner`.
+    fn of(text: &'a [u8], owner: &str) -> Option<Self> {
+        let is_number = |text: &str| text.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let rest = std::str::from_utf8(text).ok()?.strip_prefix(owner)?;
+        let (copy, rest) = rest.split_at_checked(DIGITS)?;
+        // If the end is missing, the app ended while it wrote that, and had not replaced anything.
+        let complete = if let Some(rest) = rest.strip_suffix('\n') {
+            let rest = rest.strip_prefix(' ')?;
+            let (size, name) = rest.split_at_checked(DIGITS)?;
+            let name = name.strip_prefix(' ')?;
+            // It is for a file in the same folder.
+            if Path::new(name).file_name() != Some(name.as_ref()) {
+                return None;
+            }
+            let size = is_number(size).then(|| u64::from_str_radix(size, 16))?;
+            Some((size.ok()?, name))
+        } else {
+            None
+        };
+        is_number(copy).then_some(Self { copy, complete })
+    }
+}
+
+/// Find out which file is at a path after an error that does not say so, such as a connection that
+/// broke. The system can remember the file or its folder from before, so it has to open the one and
+/// list the other, and both have to say the same.
+///
+/// # Errors
+/// Fails if that says nothing for certain about the file.
+pub(crate) fn look(file: &Path) -> io::Result<Option<Stat>> {
+    let found = match Stat::now(file) {
+        Ok(stat) => Some(stat),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return Err(io::ErrorKind::InvalidFilename.into());
+    };
+    let mut is_listed = false;
+    for entry in fs::read_dir(folder)? {
+        is_listed |= entry?.file_name() == name;
+    }
+    if found.is_some() == is_listed {
+        Ok(found)
+    } else {
+        Err(io::ErrorKind::StaleNetworkFileHandle.into())
+    }
+}
+
+/// Give a complete copy the name of a file that is gone.
+fn put_back(copy: &Path, file: &Path) -> io::Result<()> {
+    match rename(copy, file) {
+        // If Linux remembers the file, it refuses without asking the drive, for as long as it runs.
+        // Only another program that takes the name right now would lose its file.
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && look(file)?.is_none() => {
+            fs::rename(copy, file)
+        }
+        result => result,
+    }
 }
 
 /// Whether the app ended before the lock of a copy was done. Nothing says then whose they are, but
@@ -239,9 +357,121 @@ fn is_left(path: &Path) -> io::Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::SystemTime;
+    use std::time::{Instant, SystemTime};
 
     use super::*;
+
+    fn unfinished(folder: &Path) -> io::Result<(File, Pending)> {
+        create(folder, |path| File::create_new(path))
+    }
+
+    /// The copy of a file, as it is left if the app ends before the copy is in its place.
+    fn left(file: &Path, content: &str) -> io::Result<PathBuf> {
+        let (mut copy, mut pending) = unfinished(file.parent().unwrap())?;
+        copy.write_all(content.as_bytes())?;
+        pending.complete(file)?;
+        pending.path.disable_cleanup(true);
+        Ok(release(pending.lock.take().unwrap()))
+    }
+
+    fn names(folder: &Path) -> io::Result<Vec<OsString>> {
+        let mut names = fs::read_dir(folder)?
+            .map(|entry| Ok(entry?.file_name()))
+            .collect::<io::Result<Vec<_>>>()?;
+        names.sort();
+        Ok(names)
+    }
+
+    #[test]
+    fn a_complete_copy_gets_the_name_of_its_file_only_if_that_is_gone() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let song = dir.path().join("One song. Två (live).flac");
+        let lock = left(&song, "new tags")?;
+        assert_eq!(clean(&lock.with_extension(COPY))?, None, "the lock tells");
+        assert_eq!(clean(&lock)?.as_deref(), song.file_name());
+        assert_eq!(fs::read(&song)?, b"new tags");
+        assert_eq!(names(dir.path())?, [song.file_name().unwrap()]);
+
+        // The save had not changed anything, or another program has the file by now.
+        let lock = left(&song, "newer tags")?;
+        assert_eq!(clean(&lock)?, None);
+        assert_eq!(fs::read(&song)?, b"new tags");
+        assert_eq!(names(dir.path())?, [song.file_name().unwrap()]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_is_only_there_or_gone_if_its_folder_agrees() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let song = dir.path().join("song.flac");
+        assert_eq!(look(&song)?, None);
+        fs::write(&song, "tags")?;
+        assert_eq!(look(&song)?, Some(Stat::at(&song)?));
+        // Windows opens it by this name too, but it is not the one in the folder.
+        #[cfg(windows)]
+        assert!(look(&dir.path().join("SONG.flac")).is_err());
+        assert!(look(&song.join("song.flac")).is_err(), "no folder");
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_that_nobody_called_complete_never_gets_a_name() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let song = dir.path().join("song.flac");
+        // As every copy was left by earlier versions, and then as if the app ended while it noted that.
+        for written in [0, 4, 30] {
+            let lock = left(&song, "new tags")?;
+            let text = fs::read(&lock)?;
+            let known = text.len() - " 0123456789abcdef song.flac\n".len();
+            fs::write(&lock, &text[..known + written.min(text.len() - known - 1)])?;
+            assert_eq!(clean(&lock)?, None);
+            assert_eq!(names(dir.path())?.len(), 0);
+        }
+
+        // It is not the one that was complete any more, or its lock is not.
+        let change = |lock: &Path, change: fn(Vec<u8>) -> Vec<u8>| {
+            fs::write(lock, change(fs::read(lock)?))?;
+            assert_eq!(clean(lock)?, None);
+            assert!(!song.exists() && lock.exists() && lock.with_extension(COPY).exists());
+            fs::remove_file(lock.with_extension(COPY))?;
+            fs::remove_file(lock)
+        };
+        let lock = left(&song, "new tags")?;
+        fs::write(lock.with_extension(COPY), "new")?;
+        change(&lock, |text| text)?;
+        let elsewhere = dir.path().join("../song.flac");
+        change(&left(&song, "new tags")?, |text| {
+            let text = String::from_utf8(text).unwrap();
+            text.replace("song.flac", "../song.flac").into()
+        })?;
+        assert!(!elsewhere.exists());
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let song = dir.path().join(OsStr::from_bytes(b"s\xf6ng.flac"));
+            change(&left(&song, "new tags")?, |text| text)?;
+        }
+        Ok(())
+    }
+
+    /// Nothing has to be refreshed for it.
+    #[test]
+    fn a_file_that_was_lost_is_there_again_when_its_drive_is() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let song = dir.path().join("song.flac");
+        let (mut copy, mut pending) = unfinished(dir.path())?;
+        copy.write_all(b"new tags")?;
+        drop(copy);
+        pending.complete(&song)?;
+        pending.leave();
+        let start = Instant::now();
+        while names(dir.path())? != ["song.flac"] {
+            assert!(start.elapsed() < Duration::from_secs(20));
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(fs::read(&song)?, b"new tags");
+        Ok(())
+    }
 
     #[test]
     fn a_copy_can_be_removed_after_its_drive_is_mounted_again() -> io::Result<()> {
@@ -307,15 +537,14 @@ mod tests {
         use crate::testing::keep;
 
         let dir = tempfile::tempdir()?;
-        let unfinished = || create(dir.path(), |path| File::create_new(path));
-        let (file, copy) = unfinished()?;
+        let (file, copy) = unfinished(dir.path())?;
         drop(file);
         let kept_copy = keep(&copy.path, FILE_SHARE_READ);
         let lock = copy.path.with_extension(LOCK);
         drop(copy);
         assert!(clean(&lock).is_err_and(|error| is_in_use(&error)));
         // Of another one that gets its name, only the lock is kept.
-        let (_, copy) = unfinished()?;
+        let (_, copy) = unfinished(dir.path())?;
         let lock = copy.path.with_extension(LOCK);
         let kept_lock = keep(&lock, FILE_SHARE_READ | FILE_SHARE_WRITE);
         fs::rename(&copy.path, dir.path().join("song"))?;
@@ -344,7 +573,8 @@ mod tests {
             File::options().write(true).open(path)?.set_modified(time)
         };
         // As a refresh does with what it finds.
-        let refresh = || fs::read_dir(dir.path())?.try_for_each(|file| clean(&file?.path()));
+        let refresh =
+            || fs::read_dir(dir.path())?.try_for_each(|file| clean(&file?.path()).map(|_| ()));
         write(&copy, "", 23)?;
         refresh()?;
         assert!(copy.exists());
