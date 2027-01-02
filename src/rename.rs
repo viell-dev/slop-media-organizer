@@ -24,6 +24,8 @@ pub use work::{Control, Done, Failure, HALFWAY, Last, Progress, Recovered, Renam
 
 pub(crate) use name::level;
 pub(crate) use plan::{is_there, linked, names_for};
+#[cfg(windows)]
+pub(crate) use system::sync_drive;
 pub(crate) use system::{LONGEST_PATH, can_change, left, longest_name};
 
 /// A path in a form in which names that only differ in capitals are the same, as they are on Windows

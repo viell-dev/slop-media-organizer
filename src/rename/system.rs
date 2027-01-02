@@ -4,6 +4,8 @@
 #[cfg_attr(not(windows), path = "system/unix.rs")]
 mod own;
 
+#[cfg(windows)]
+pub(crate) use own::sync_drive;
 pub(crate) use own::{can_change, left, longest_name};
 pub(super) use own::{
     create, keep_attributes, mount, rename, reopen, reserve, symlink, sync, sync_folder,

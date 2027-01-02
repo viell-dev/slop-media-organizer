@@ -240,11 +240,11 @@ pub(in crate::rename) fn symlink(other: &Path, link: &Path) -> io::Result<()> {
     }
 }
 
-/// Have everything on a drive written. Windows does that for whoever has opened its root. The right
-/// to make folders there is enough, and most users have it.
-fn sync_drive(folder: &Path) -> io::Result<()> {
+/// Have everything on the drive of a path written. Windows does that for whoever has opened its
+/// root. The right to make folders there is enough, and most users have it.
+pub(crate) fn sync_drive(path: &Path) -> io::Result<()> {
     let mounts = Mounts::now();
-    open(&mounts.of(folder), FILE_ADD_SUBDIRECTORY.0)?.sync_all()
+    open(&mounts.of(path), FILE_ADD_SUBDIRECTORY.0)?.sync_all()
 }
 
 /// Have the names in a folder survive a power cut.
