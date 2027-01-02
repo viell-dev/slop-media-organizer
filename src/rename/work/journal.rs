@@ -559,7 +559,12 @@ impl Journal {
     pub(super) fn commit(&mut self) -> io::Result<()> {
         let mut text = Vec::new();
         for (index, file) in self.record.files.iter_mut().enumerate() {
-            let found = Stat::itself(&file.to)?;
+            let found = match self.record.act {
+                // A Linux share can show its own times only once the file is open.
+                Act::Copy => File::open(&file.to).and_then(|copy| Stat::of(&copy)),
+                _ => Stat::itself(&file.to),
+            };
+            let found = found.or_else(|_| Stat::itself(&file.to))?;
             file.mark = Mark::from(&found);
             file.touched = touched(&found);
             let Mark { size, time } = file.mark;
