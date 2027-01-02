@@ -15,7 +15,7 @@ use crate::{
     pending::{self, Pending},
     tags::{
         self,
-        save::{Substitute, place},
+        save::{Drive, Substitute, place},
     },
 };
 
@@ -158,7 +158,8 @@ impl Beside {
         let mark = if marked { "\u{feff}" } else { "" };
         file.write_all(&encoding.encode(&format!("{mark}{text}")))?;
         file.sync_all()?;
-        Ok(NewSheet { copy, path })
+        let drive = Drive::of(&file);
+        Ok(NewSheet { copy, path, drive })
     }
 
     /// Take the sheet beside a recording away, if it still has the text that is known.
@@ -185,6 +186,7 @@ impl Beside {
 pub(crate) struct NewSheet {
     copy: Pending,
     path: PathBuf,
+    drive: Drive,
 }
 
 impl NewSheet {
@@ -197,6 +199,19 @@ impl NewSheet {
         place(&self.copy.path, &self.path)?;
         self.copy.placed();
         Ok(())
+    }
+
+    /// The same for a list that nothing else has yet. The drive has written it then, as with a file
+    /// that [`Substitute`] replaces.
+    ///
+    /// # Errors
+    ///
+    /// As with [`place`](Self::place). Only after [`Unsettled`](tags::Error::Unsettled), the sheet
+    /// can be there.
+    pub(crate) fn save(self) -> Result<(), tags::Error> {
+        let (drive, path) = (self.drive, self.path.clone());
+        self.place()?;
+        drive.sync(&path).map_err(tags::Error::Unsettled)
     }
 }
 
@@ -331,13 +346,15 @@ mod tests {
         let ready = Beside::create(&recording, SHEET).unwrap();
         assert_eq!(names().len(), 2);
         assert!(names().iter().all(|name| pending::is_ours(name)));
-        ready.place().unwrap();
+        ready.save().unwrap();
         assert_eq!(names(), ["a.cue"]);
         let marked = format!("\u{feff}{SHEET}");
         assert_eq!(fs::read(folder.join("a.cue")).unwrap(), marked.as_bytes());
 
-        let error = Beside::create(&recording, "").unwrap().place().unwrap_err();
+        let new = || Beside::create(&recording, "").unwrap();
+        let error = new().place().unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(new().save(), Err(tags::Error::Io(_))));
         assert_eq!(names(), ["a.cue"]);
         assert_eq!(fs::read(folder.join("a.cue")).unwrap(), marked.as_bytes());
     }
