@@ -17,11 +17,11 @@ use super::{
     plan::Step,
 };
 use crate::{pending::Pending, stat::Stat};
+#[cfg(not(windows))]
+pub(crate) use system::user_attributes;
 #[cfg(windows)]
 pub(crate) use system::{create_new, is_encrypted, keep_access};
 pub(crate) use system::{place, rename};
-#[cfg(not(windows))]
-pub(crate) use system::{rename_if_gone, user_attributes};
 
 /// What follows the name of a file that made room for its copy while it was open, before six more
 /// characters.

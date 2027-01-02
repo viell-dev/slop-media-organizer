@@ -52,7 +52,7 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Try a name that seemed taken only if the drive now says it is free.
-pub(crate) fn rename_if_gone(from: &Path, to: &Path) -> io::Result<()> {
+fn rename_if_gone(from: &Path, to: &Path) -> io::Result<()> {
     let flags = AtFlags::STATX_FORCE_SYNC | AtFlags::SYMLINK_NOFOLLOW;
     let found = statx(CWD, to, flags, StatxFlags::BASIC_STATS);
     // On CIFS, the first lookup can report the name gone but leave it in the cache. A second
