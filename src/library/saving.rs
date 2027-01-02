@@ -698,7 +698,7 @@ impl Saver {
             }
             SheetChange::Create(text) => {
                 let ready = Beside::create(path, text).map_err(tags::Error::from)?;
-                self.keep_and(library, kept, Some(|| Ok(ready.place()?)))
+                self.keep_and(library, kept, Some(|| ready.save()))
             }
             SheetChange::PutAway => {
                 let put = || Beside::put_away(path, known, away);
