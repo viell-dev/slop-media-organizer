@@ -220,6 +220,80 @@ fn two_albums() -> Scene {
         .file("Music/New/quiet/notes.txt", "")
 }
 
+/// The album template only changes capitals. A network drive can still find the files by the old
+/// paths, so look at the names in each folder, also after Undo.
+#[test]
+fn the_capitals_of_a_file_or_folder_can_change_and_change_back() {
+    let album = "Music/The Quiet Hours/Low Season (2021)";
+    let one = "01. The Quiet Hours - Rain.flac";
+    let two = "02. The Quiet Hours - Slate.flac";
+    for (old, first, whole) in [
+        (album, "01. The Quiet Hours - rain.flac", false),
+        ("Music/The Quiet Hours/Low season (2021)", one, false),
+        ("Music/The Quiet Hours/low season (2021)", one, true),
+        ("Music/The quiet hours/Low Season (2021)", one, true),
+    ] {
+        let mut scene = Scene::new().song(&format!("{old}/{first}"), SEASON, ["", "1", "Rain"]);
+        if whole {
+            scene = scene
+                .song(&format!("{old}/{two}"), SEASON, ["", "2", "Slate"])
+                .file(&format!("{old}/cover.jpg"), "picture");
+        }
+        let plan = scene.plan(&albums());
+        assert_eq!(plan.errors(), 0, "{old}");
+        let before = scene.all();
+        let after: Vec<_> = before
+            .iter()
+            .map(|name| name.replace(old, album).replace(first, one))
+            .collect();
+        let work = plan.work().unwrap();
+        let notes = tempfile::tempdir().unwrap();
+        let renames = Renames::new(notes.path());
+        let control = Control {
+            stop: &AtomicBool::new(false),
+            progress: &|_| {},
+        };
+        let run = |work| renames.close(renames.run(work, &control).unwrap()).unwrap();
+        // The drive may remember this lookup after the song has a temporary name.
+        let _ = scene.at(&format!("{album}/{one}")).symlink_metadata();
+        run(&work);
+        assert_eq!(scene.all(), after);
+        let (undo, warnings) = renames.undo(|_| Ok(None)).unwrap();
+        assert_eq!(warnings, [""; 0]);
+        let _ = scene.at(&format!("{old}/{first}")).symlink_metadata();
+        run(&undo);
+        assert_eq!(scene.all(), before);
+    }
+}
+
+/// On drives where both spellings exist, a file in the other folder stays there even if it
+/// appeared after the preview.
+#[cfg(not(windows))]
+#[test]
+fn the_same_name_in_another_folder_with_other_capitals_is_taken() {
+    let old = "Music/The Quiet Hours/Low season (2021)";
+    let new = "Music/The Quiet Hours/Low Season (2021)";
+    let name = "01. The Quiet Hours - Rain.flac";
+    let song = format!("{old}/{name}");
+    let scene = Scene::new().song(&song, SEASON, ["", "1", "Rain"]);
+    if scene.at(new).exists() {
+        return;
+    }
+    fs::create_dir(scene.at(new)).unwrap();
+    let work = scene.plan(&albums()).work().unwrap();
+    let other = scene.at(&format!("{new}/{name}"));
+    fs::write(&other, "other").unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let renames = Renames::new(notes.path());
+    let control = Control {
+        stop: &AtomicBool::new(false),
+        progress: &|_| {},
+    };
+    assert!(renames.run(&work, &control).is_err());
+    assert_eq!(fs::read_to_string(other).unwrap(), "other");
+    assert_eq!(fs::read_to_string(scene.at(&song)).unwrap(), song);
+}
+
 #[test]
 fn whole_albums_take_their_other_files_along() {
     let scene = two_albums().file("Music/New/quiet/Scans/Back/1.png", "");

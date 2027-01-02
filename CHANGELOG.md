@@ -10,6 +10,9 @@ uses [Semantic Versioning](https://semver.org/).
 - On Linux, if only the capitals in a file or folder name change on a network share or a USB drive,
   **Refresh** now keeps the song and its tags in the library instead of adding it again
   ([#753](https://github.com/viell-dev/slop-media-organizer/issues/753)).
+- On Linux, **Rename Files** could stop on a network share when only the capitals in a file or
+  folder name changed. It now checks again whether the name is taken
+  ([#754](https://github.com/viell-dev/slop-media-organizer/issues/754)).
 
 ## [0.1.0-beta.6] - 2027-01-02
 
