@@ -31,6 +31,12 @@ uses [Semantic Versioning](https://semver.org/).
   ten seconds for the share, and puts the copy in its place. After a longer break, the copy stays,
   and gets the name of the song once the share is there again, or with the next refresh
   ([#755](https://github.com/viell-dev/slop-media-organizer/issues/755)).
+- A song on a network share is no longer lost if you save it while it is open on your computer and
+  on another one, such as in the players of both. This could happen on Linux, which cannot replace
+  the song then, but has it deleted once both have closed it. Now the save waits about ten seconds
+  for that, and puts the copy with the new tags in its place. If it takes longer, the save fails,
+  but the copy still gets the name of the song once both have closed it
+  ([#765](https://github.com/viell-dev/slop-media-organizer/issues/765)).
 
 ## [0.1.0-beta.6] - 2027-01-02
 

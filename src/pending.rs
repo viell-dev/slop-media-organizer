@@ -304,8 +304,9 @@ impl<'a> Known<'a> {
 
 /// Find out which file is at a path after an error that does not say so, such as a connection that
 /// broke. The system can remember the file or its folder from before, so it has to open the one and
-/// list the other, and both have to say the same. An empty file does not count, as another program
-/// can be about to fill it.
+/// list the other, and both have to say the same. They do not if the file is listed, but goes once
+/// the programs that have it open close it. An empty file does not count, as another program can be
+/// about to fill it.
 ///
 /// # Errors
 /// Fails if nobody knows for certain that the file is there or gone, or if something else is there.
@@ -325,6 +326,7 @@ pub(crate) fn look(file: &Path) -> io::Result<Option<Stat>> {
         }
         Ok(stat) => Some(stat),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(_) if !is_listed && is_remembered(file) => None,
         Err(error) => return Err(error),
     };
     if found.is_some() == is_listed {
@@ -343,14 +345,18 @@ pub(crate) fn put_back(copy: &Path, file: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => error,
         result => return result,
     };
-    // Linux can still remember the file that it has moved aside itself, and then refuses without
-    // asking the drive, for minutes. That one has no link any more, and any other file has one. So
-    // only a file that another program puts there between this look and the rename would be lost.
-    let is_remembered = || Stat::itself(file).is_ok_and(|stat| stat.links == 0);
-    if look(file)?.is_none() && is_remembered() {
+    // Only a file that another program puts there between this look and the rename would be lost.
+    if look(file)?.is_none() && is_remembered(file) {
         return fs::rename(copy, file);
     }
     Err(refused)
+}
+
+/// Whether Linux still remembers a file on a network drive that it has moved aside itself, as a
+/// program had it open. It then refuses to open or replace that without asking the drive, until the
+/// drive is mounted again. Such a file has no link any more, and any other one has.
+fn is_remembered(file: &Path) -> bool {
+    Stat::itself(file).is_ok_and(|stat| stat.links == 0)
 }
 
 /// Whether the app ended before the lock of a copy was done. Nothing says then whose they are, but
