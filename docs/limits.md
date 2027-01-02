@@ -49,9 +49,11 @@ for viruses or another program has the copy open. Refresh the folder in the libr
 computer, and they go. An empty copy goes when it is a day old.
 
 If the connection to a network drive breaks just when a save replaces a file that is open, such as
-the song that plays, **the file can be missing from its folder**. The copy has all of it then, with
-the new tags. It gets the name of the file when the drive is there again, or with the next refresh
-of the folder in the library on the same computer.
+the song that plays, the save waits about ten seconds for the drive. If that takes longer, **the
+file can be missing from its folder**. The copy has all of it then, with the new tags. It gets the
+name of the file when the drive is there again, or with the next refresh of the folder in the
+library on the same computer. If you delete or rename that file with another program before that, it
+comes back once under its old name.
 
 If a copy stays, close the app on every computer that uses the folder. Open the `.lock` file as a
 text: if the copy is complete, the name of its file is at the end. If that file is missing, give the

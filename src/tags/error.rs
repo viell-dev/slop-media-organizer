@@ -35,8 +35,9 @@ impl StdError for Displaced {}
 pub enum Error {
     /// File access failed, possibly inside the decoder or writer.
     Io(Cause),
-    /// File access failed while the new file took the place of the old one, and nothing says which of
-    /// them is there. If it is neither, the new one gets its name as soon as the drive can be read.
+    /// File access failed while the new file took the place of the old one, and nothing says which
+    /// of them is there. If it is neither, the new one gets its name as soon as the drive can be
+    /// read.
     Unsettled(io::Error),
     /// The CUE sheet beside the file is there, but cannot be read.
     Sheet(io::Error),

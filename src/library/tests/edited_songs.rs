@@ -224,8 +224,8 @@ fn with_sheet(tags: &[(Field, &str)]) -> tempfile::TempDir {
     dir
 }
 
-/// The connection to a network drive can break when a file was moved and its copy has yet to get the
-/// name. What only the library has goes with the new tags.
+/// The connection to a network drive can break when a file was moved and its copy has yet to get
+/// the name. What only the library has goes with the new tags.
 #[cfg(unix)]
 #[test]
 fn a_file_that_a_save_has_lost_comes_back_with_its_new_values() {
@@ -255,7 +255,8 @@ fn a_file_that_a_save_has_lost_comes_back_with_its_new_values() {
     allow(&album, 0o700);
 
     let mut store = Store::open(&open.dir.path().join("index")).unwrap();
-    // The app also puts the file back without a refresh, which can be in the middle of the first one.
+    // The app also puts the file back without a refresh, which can be in the middle of the first
+    // one.
     run_refresh(&mut store);
     run_refresh(&mut store);
     let entry = store.entries().unwrap().remove(0);
@@ -266,6 +267,71 @@ fn a_file_that_a_save_has_lost_comes_back_with_its_new_values() {
     let songs = songs.map(|song| song.values(Rating, &custom).concat());
     assert_eq!(songs.collect::<Vec<_>>(), ["4", ""]);
     assert_eq!(fs::read_dir(&album).unwrap().count(), 2);
+}
+
+/// Keep everything in the folder of a file from getting another name, until the copy was to take
+/// the place of the file. Then that is over, and the file can be gone.
+#[cfg(unix)]
+fn break_off(path: &Path, loses: bool) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = path.parent().unwrap().to_owned();
+    let files = fs::read_dir(&folder).unwrap();
+    let mut files = files.map(|file| file.unwrap().path());
+    let lock = files.find(|file| file.extension().is_some_and(|ext| ext == "lock"));
+    let (lock, path) = (lock.unwrap(), path.to_owned());
+    let allow = |folder: &Path, mode| {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    allow(&folder, 0o100);
+    std::thread::spawn(move || {
+        while !fs::read(&lock).unwrap().ends_with(b"\n") {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // That was the last step before.
+        std::thread::sleep(Duration::from_millis(300));
+        allow(&folder, 0o300);
+        if loses {
+            fs::remove_file(path).unwrap();
+        }
+        allow(&folder, 0o700);
+    });
+}
+
+/// The file only has the number without the zero, so the library has to know which one is there.
+#[cfg(unix)]
+#[test]
+fn a_save_waits_for_a_drive_that_is_away_for_a_moment() {
+    use Field::TrackNumber;
+
+    for (asked, loses) in [("08", false), ("7", true), ("08", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let album = dir.path().join("Album");
+        fs::create_dir(&album).unwrap();
+        if !Locked::new(&album).holds() {
+            return;
+        }
+        fixture("tone.m4a", &album.join("a.m4a"));
+        let mut open = Open::from_library(dir, &["Album/a.m4a"]);
+        open.edit(0, TrackNumber, "07");
+        assert_eq!(open.save(), [true]);
+
+        open.edit(0, TrackNumber, asked);
+        open.edit(0, Title, "New");
+        open.once_ready = Some(if loses {
+            |path| break_off(path, true)
+        } else {
+            |path| break_off(path, false)
+        });
+        assert_eq!(open.save(), [loses], "{asked}");
+        let mut store = Store::open(&open.dir.path().join("index")).unwrap();
+        run_refresh(&mut store);
+        let entry = store.entries().unwrap().remove(0);
+        let shown = |field| entry.values(field, &open.custom).concat();
+        let expected = if loses { (asked, "New") } else { ("07", "") };
+        assert_eq!((&*shown(TrackNumber), &*shown(Title)), expected);
+        assert_eq!(fs::read_dir(&album).unwrap().count(), 1);
+    }
 }
 
 /// The library goes by what it knows of a sheet until that can be read again.

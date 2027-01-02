@@ -36,15 +36,15 @@ impl Stat {
         system::at(path)
     }
 
-    /// What a drive says now of the file at `path`. Linux can remember for a long time what a network
-    /// drive had there before the connection broke, but only opens what is there. Windows opens a file
-    /// each time, and can do so here while another program keeps it.
+    /// What a drive says now of the file at `path`. Linux can remember for a long time what a
+    /// network drive had there before the connection broke, so this opens the file. Only a handle
+    /// that the system still has from before could answer for the drive, and a broken connection
+    /// ends those.
+    ///
+    /// # Errors
+    /// Fails if there is no file, or anything else, such as a folder or a link.
     pub(crate) fn now(path: &Path) -> io::Result<Self> {
-        if cfg!(windows) {
-            Self::at(path)
-        } else {
-            Self::of(&File::open(path)?)
-        }
+        system::now(path)
     }
 
     /// What there is to know of the file or folder at `path`, which can be a link itself.
