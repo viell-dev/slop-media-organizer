@@ -9,8 +9,8 @@ use std::{
 
 use rustix::{
     fs::{
-        CWD, RenameFlags, XattrFlags, fgetxattr, fgetxattr_query, flistxattr, flistxattr_query,
-        fremovexattr, fsetxattr, renameat_with,
+        AtFlags, CWD, RenameFlags, StatxFlags, XattrFlags, fgetxattr, fgetxattr_query, flistxattr,
+        flistxattr_query, fremovexattr, fsetxattr, renameat_with, statx,
     },
     io::Errno,
 };
@@ -38,6 +38,8 @@ fn acl(file: &File) -> io::Result<Option<Vec<u8>>> {
 /// Give something another path on its drive, where nothing is yet.
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        // A share can still remember a file by another spelling of its name or folder.
+        Err(Errno::EXIST) => rename_if_gone(from, to),
         // Some network drives cannot look and rename in one go. Only another program that takes the
         // same name in between would lose its file.
         Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => match to.symlink_metadata() {
@@ -47,6 +49,23 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
         },
         result => Ok(result?),
     }
+}
+
+/// Try a name that seemed taken only if the drive now says it is free.
+pub(crate) fn rename_if_gone(from: &Path, to: &Path) -> io::Result<()> {
+    let flags = AtFlags::STATX_FORCE_SYNC | AtFlags::SYMLINK_NOFOLLOW;
+    let found = statx(CWD, to, flags, StatxFlags::BASIC_STATS);
+    // On CIFS, the first lookup can report the name gone but leave it in the cache. A second
+    // lookup clears it. Looking up the source in between can make the stale name valid again.
+    if matches!(found, Err(Errno::NOENT))
+        && to
+            .symlink_metadata()
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    {
+        // Someone can take it before the retry. Never fall back to a plain rename here.
+        return Ok(renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)?);
+    }
+    Err(Errno::EXIST.into())
 }
 
 /// Give a new file its name, where nothing is yet.

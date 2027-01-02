@@ -1167,6 +1167,31 @@ fn almost(renames: &Renames, work: &Work) -> Journal {
 }
 
 #[test]
+fn a_crash_before_commit_restores_the_capitals_of_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let notes = tempfile::tempdir().unwrap();
+    let renames = Renames::new(notes.path());
+    let old = dir.path().join("album");
+    fs::create_dir(&old).unwrap();
+    let song = old.join("song.flac");
+    fs::write(&song, "one").unwrap();
+    set_time(&song);
+    let work = Work {
+        files: vec![Place::file(song, dir.path().join("Album/song.flac"))],
+        ..Work::default()
+    };
+    drop(almost(&renames, &work));
+    assert!(tree(dir.path()).contains_key("Album/song.flac"));
+    // On a share this lookup can remain in the cache while recovery undoes the two moves.
+    let _ = old.symlink_metadata();
+    let Recovered::PutBack(lost) = renames.recover().unwrap() else {
+        panic!("The rename was not committed");
+    };
+    assert_eq!(lost, [""; 0].map(PathBuf::from));
+    assert_eq!(tree(dir.path()), files(&[("album/song.flac", "one")]));
+}
+
+#[test]
 fn an_original_that_changes_at_the_end_goes_back() {
     let place = Place::new();
     let renames = place.renames();
