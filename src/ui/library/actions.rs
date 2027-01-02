@@ -33,6 +33,8 @@ impl Library {
             let library = Rc::downgrade(self);
             action.connect_activate(move |_, _| {
                 if let Some(library) = library.upgrade() {
+                    // The list follows what is typed with a short delay, and the keys can be faster.
+                    library.apply_search();
                     run(&library);
                 }
             });

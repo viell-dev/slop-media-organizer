@@ -200,7 +200,7 @@ impl Library {
 
     /// Narrow the list in view to the files that the text in the field finds. Selected files
     /// among them stay selected.
-    fn apply_search(&self) {
+    pub(super) fn apply_search(&self) {
         let query = Query::new(&self.search.text());
         let ended = query.is_empty();
         {

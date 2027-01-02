@@ -665,6 +665,16 @@ fn nothing_selected(library: &Library) {
         assert_eq!(selected(library), Vec::<String>::new());
         assert!(!enabled(library, "convert-files"));
     }
+    // The command comes before the list has followed the search.
+    library.search.set_text("");
+    wait_for(|| library.summary.text() == "Album · 3 files");
+    wait_for(|| enabled(library, "edit-tags"));
+    library.search.set_text("Zulu");
+    assert_eq!(library.summary.text(), "Album · 3 files");
+    activate(library, "edit-tags");
+    let dialog = opened("Edit Tags of 1 File");
+    dialog.close();
+    wait_for(|| !dialog.is_visible());
     library.search.set_text("");
     assert!(library.navigation.select(&my_library(library)));
     wait_for(|| library.summary.text() == "My Library · 5 files");
