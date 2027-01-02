@@ -50,6 +50,13 @@ then offers the same two options for that folder and its subfolders.
 A file that you moved or renamed with another program is still the same file for the library after
 a refresh, as long as it is in one of its folders. It keeps its place in the playlist.
 
+This only works if the file did not change as well. Some tag editors save the tags and rename the
+file in one step. The next refresh then adds it as a new file, and treats the old one like a file
+that was deleted. The playlist still has the old one. If the old one has [values that only the
+library knows](./library-only.md), it stays in the list with them, marked as missing. To avoid this,
+rename such files in the app, or let the other program do one of the two, refresh, and then the
+other.
+
 ## A drive that is not connected
 
 Files on a USB drive or a network share stay in the library while the drive is away, and the list
