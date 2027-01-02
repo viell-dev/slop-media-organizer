@@ -78,6 +78,13 @@ pub enum SaveChange {
         /// The one that has them.
         to: String,
     },
+    /// Copy an existing list of subtracks to another field.
+    CopySubtracks {
+        /// The field that keeps the list.
+        from: (TagKind, &'static str),
+        /// The field that gets a copy.
+        to: (TagKind, &'static str),
+    },
     /// Replace the values of one field.
     Field {
         /// Kind of metadata containing the field.
@@ -235,6 +242,9 @@ fn changes(file: InFile<'_>, edits: &Fields, plan: &Plan) -> Vec<SaveChange> {
                 fields(&mut changes, file, edits, old, &key, (&was, &[]), saved);
             }
         }
+    }
+    if let Some([from, to]) = plan.copied_list {
+        changes.push(SaveChange::CopySubtracks { from, to });
     }
     changes
 }

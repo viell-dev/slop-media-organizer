@@ -8490,6 +8490,12 @@ msgstr ""
 msgid "Subtracks: move from the {from} to the {to}"
 msgstr ""
 
+#. Translators: {from} and {to} are fields, such as “RIFF INFO · SBTR”.
+#: src/ui/issues.rs
+#, rust-format
+msgid "Subtracks: copy the list from {from} to {to}"
+msgstr ""
+
 #. Translators: These are lists in the file, such as “list in CUESHEET”.
 #: src/ui/issues.rs
 #, rust-format
