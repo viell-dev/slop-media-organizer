@@ -31,7 +31,8 @@ stay at the same tag, and its text is selected. So the titles of an album are qu
 2. Press Page Down, and type the next one.
 
 In a tag with several lines, such as **Comment**, these two keys scroll. Alt+N and Alt+P change
-the file there.
+the file there. They are the underlined letters of **Next** and **Previous**, so they can be others
+if the app is not in English.
 
 ## One value for all files
 

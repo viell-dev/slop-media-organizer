@@ -400,7 +400,7 @@ msgstr "{rate} kbit/s"
 
 #: src/convert/target.rs
 msgid "Lossless: the sound stays exactly as it is. Files are about half as large as WAV."
-msgstr "Förlustfri: ljudet är exakt som det var. Filerna är ungefär hälften så stora som WAV."
+msgstr "Utan förlust: ljudet är exakt som det var. Filerna är ungefär hälften så stora som WAV."
 
 #: src/convert/target.rs
 msgid "Lossy: small files that play everywhere. Best variable quality (V0), often about 245 kbit/s."
@@ -2322,10 +2322,10 @@ msgstr[1] "{other} andra filer"
 msgid "{files} and {last}"
 msgstr "{files} och {last}"
 
-#. Translators: “it” is a disc in the Rename Files preview.
+#. Translators: This is the case for a DVD in its drive, for example.
 #: src/rename/plan.rs
-msgid "Its folder is a drive, so it can only be copied."
-msgstr "Dess mapp är en enhet, så den kan bara kopieras."
+msgid "The disc can only be copied, as its files are directly on a drive and not in a folder that can be renamed or moved."
+msgstr "Skivan kan bara kopieras, eftersom dess filer ligger direkt på en enhet och inte i en mapp som kan byta namn eller flyttas."
 
 #: src/rename/plan.rs
 #, rust-format
@@ -2570,7 +2570,7 @@ msgstr "Borttagen tagg"
 #: src/rename/value.rs
 msgctxt "file column"
 msgid "Lossless or lossy"
-msgstr "Förlustfritt eller med förlust"
+msgstr "Med eller utan förlust"
 
 #. Translators: In “{path}: {reason}. Nothing was changed.”
 #: src/rename/work.rs
@@ -5080,7 +5080,7 @@ msgstr "Bärnsten"
 #. Translators: A dark pink color.
 #: src/ui/appearance.rs
 msgid "Berry"
-msgstr "Bär"
+msgstr "Hallon"
 
 #: src/ui/appearance.rs src/ui/library/window.rs src/ui/settings/navigation.rs
 msgid "Navigation"
@@ -8092,7 +8092,7 @@ msgid "Choose Ignore to keep binary data or Remove to delete it."
 msgstr "Välj Ignorera för att behålla binära data eller Ta bort för att ta bort dem."
 
 #: src/ui/custom_tags/dialog.rs
-msgid "A save changes a field of the sample file to the value that is shown."
+msgid "Saving will change a field of the sample file to the value that is shown."
 msgstr "När du sparar får ett fält i exempelfilen det värde som visas."
 
 #. Translators: Pictures is the name of a tag.
@@ -8118,7 +8118,7 @@ msgid "Are you sure you want to delete “{name}”?"
 msgstr "Vill du ta bort ”{name}”?"
 
 #: src/ui/editor.rs
-msgid "A save also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
+msgid "Saving also writes the open files without an edit in which the settings under Metadata in Files and Tag Mapping change something"
 msgstr "När du sparar tillämpas inställningarna under Metadata i filer och Taggkoppling även på öppna filer som du inte har redigerat. Om inställningarna medför ändringar skrivs även de filerna"
 
 #: src/ui/editor.rs
@@ -8176,7 +8176,7 @@ msgstr[1] "{songs} delspår"
 msgid "Edit Tags of {files} and {subtracks}"
 msgstr "Redigera taggar i {files} och {subtracks}"
 
-#. Translators: Part of “A save changes 2 edited files and 3 others”.
+#. Translators: Part of “Saving will change 2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{files} edited file"
@@ -8184,7 +8184,7 @@ msgid_plural "{files} edited files"
 msgstr[0] "{files} redigerad fil"
 msgstr[1] "{files} redigerade filer"
 
-#. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+#. Translators: Part of “Saving will change 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{songs} edited subtrack"
@@ -8192,7 +8192,7 @@ msgid_plural "{songs} edited subtracks"
 msgstr[0] "{songs} redigerat delspår"
 msgstr[1] "{songs} redigerade delspår"
 
-#. Translators: Part of “A save changes 2 edited files and 3 others”.
+#. Translators: Part of “Saving will change 2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{others} other"
@@ -8200,7 +8200,7 @@ msgid_plural "{others} others"
 msgstr[0] "{others} annan"
 msgstr[1] "{others} andra"
 
-#. Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+#. Translators: Part of “Saving will change 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
 msgid "{others} other file"
@@ -8210,28 +8210,28 @@ msgstr[1] "{others} andra filer"
 
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {others} file without an edit"
-msgid_plural "A save changes {others} files without an edit"
-msgstr[0] "Att spara: {others} fil som du inte har redigerat"
-msgstr[1] "Att spara: {others} filer som du inte har redigerat"
+msgid "Saving will change {others} file without an edit"
+msgid_plural "Saving will change {others} files without an edit"
+msgstr[0] "Om du sparar ändras {others} fil som du inte har redigerat"
+msgstr[1] "Om du sparar ändras {others} filer som du inte har redigerat"
 
 #. Translators: {edited} is “2 edited files” or “3 edited subtracks”.
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {edited}"
-msgstr "Att spara: {edited}"
+msgid "Saving will change {edited}"
+msgstr "Om du sparar ändras {edited}"
 
 #. Translators: The values include the nouns: “2 edited files and 3 others”.
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {first} and {last}"
-msgstr "Att spara: {first} och {last}"
+msgid "Saving will change {first} and {last}"
+msgstr "Om du sparar ändras {first} och {last}"
 
 #. Translators: “1 edited file, 2 edited subtracks and 3 other files”.
 #: src/ui/editor.rs
 #, rust-format
-msgid "A save changes {first}, {second} and {last}"
-msgstr "Att spara: {first}, {second} och {last}"
+msgid "Saving will change {first}, {second} and {last}"
+msgstr "Om du sparar ändras {first}, {second} och {last}"
 
 #: src/ui/editor/gain.rs
 msgid "Wait for the calculation to finish, or stop it, before closing"
@@ -8398,7 +8398,7 @@ msgid "No issues"
 msgstr "Inga problem"
 
 #: src/ui/issues.rs
-msgid "A save does nothing beyond the edits that are shown"
+msgid "Saving does nothing beyond the edits that are shown"
 msgstr "När du sparar görs bara de ändringar som visas"
 
 #: src/ui/issues.rs
@@ -11468,7 +11468,7 @@ msgstr "Letar efter FFmpeg…"
 #. Translators: Converting to this format loses nothing of the sound.
 #: src/ui/settings/converting.rs
 msgid "Lossless"
-msgstr "Förlustfritt"
+msgstr "Utan förlust"
 
 #. Translators: Converting to this format loses some of the sound.
 #: src/ui/settings/converting.rs
@@ -12407,19 +12407,17 @@ msgstr "Valet av mall kunde inte sparas: {error}"
 msgid "_Previous"
 msgstr "_Föregående"
 
-#. Translators: Alt+P is the underlined letter of _Previous.
 #: src/ui/wizard.rs
-msgid "Go to the file before (Alt+P or Page Up)"
-msgstr "Gå till föregående fil (Alt+F eller Page Up)"
+msgid "Go to the file before (Page Up)"
+msgstr "Gå till föregående fil (Page Up)"
 
 #: src/ui/wizard.rs
 msgid "_Next"
 msgstr "_Nästa"
 
-#. Translators: Alt+N is the underlined letter of _Next.
 #: src/ui/wizard.rs
-msgid "Go to the next file (Alt+N or Page Down)"
-msgstr "Gå till nästa fil (Alt+N eller Page Down)"
+msgid "Go to the next file (Page Down)"
+msgstr "Gå till nästa fil (Page Down)"
 
 #. Translators: The place of the current file among all files.
 #: src/ui/wizard.rs
@@ -12940,3 +12938,4 @@ msgstr "Prickar"
 msgctxt "visualizer"
 msgid "Whirl"
 msgstr "Virvel"
+

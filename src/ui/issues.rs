@@ -74,7 +74,7 @@ impl ListButton {
 
     pub(super) fn set_files(&self, files: usize) {
         let text = if files == 0 {
-            tr!("A save does nothing beyond the edits that are shown").to_owned()
+            tr!("Saving does nothing beyond the edits that are shown").to_owned()
         } else {
             tr_count!(
                 "Edits in hidden columns, pictures, values only in the library and other changes on \

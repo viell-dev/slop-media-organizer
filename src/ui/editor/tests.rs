@@ -210,7 +210,7 @@ fn save_information(root: &Path) {
     custom.set_rules(rules);
     editor.custom_tags.set(&custom);
     wait_for(|| !info.is_sensitive());
-    assert_label(info, "A save does nothing beyond the edits that are shown");
+    assert_label(info, "Saving does nothing beyond the edits that are shown");
     editor.custom_tags.set(&Custom::default());
     wait_for(|| view.frame.info.count() == 1);
     window.close();
@@ -477,7 +477,7 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
         titles.filter(|title| !title.starts_with("Failed to read"))
     };
     let action = |name| view.canvas.activate_action(name, None).unwrap();
-    changes("A save changes 4 files without an edit");
+    changes("Saving will change 4 files without an edit");
     assert!(titles().eq(["Save converts the tag: tone.wav"]));
     let comment = CellId {
         record: RecordId(7),
@@ -485,13 +485,13 @@ fn unedited_files(window: &gtk::Window, view: &crate::ui::View, root: &Path) {
     };
     view.canvas
         .with_grid(|grid| assert!(grid.edit(comment, "x; y")));
-    changes("A save changes 1 edited file and 3 others");
+    changes("Saving will change 1 edited file and 3 others");
     action("grid.undo");
-    changes("A save changes 4 files without an edit");
+    changes("Saving will change 4 files without an edit");
 
     action("batch.save");
     wait_for(|| view.frame.status.text() == "Saved 3 of 4 · 1 failed");
-    changes("A save changes 1 file without an edit");
+    changes("Saving will change 1 file without an edit");
     assert_eq!(view.frame.info.count(), 1);
     assert!(titles().eq(["Failed to save: linked.mp3"]));
     let after = files();

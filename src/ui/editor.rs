@@ -315,7 +315,7 @@ impl Editor {
             state: RefCell::default(),
         });
         editor.changes.set_tooltip_text(Some(tr!(
-            "A save also writes the open files without an edit in which the settings under Metadata \
+            "Saving also writes the open files without an edit in which the settings under Metadata \
              in Files and Tag Mapping change something"
         )));
         // Reading, saving and edits raise issues, and editing a file can settle its own.
@@ -764,7 +764,7 @@ fn changes(edited: Edited) -> String {
     } = edited;
     let files = (files > 0).then(|| {
         tr_count!(
-            // Translators: Part of “A save changes 2 edited files and 3 others”.
+            // Translators: Part of “Saving will change 2 edited files and 3 others”.
             "{files} edited file",
             "{files} edited files",
             files
@@ -772,7 +772,7 @@ fn changes(edited: Edited) -> String {
     });
     let songs = (songs > 0).then(|| {
         tr_count!(
-            // Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+            // Translators: Part of “Saving will change 2 edited subtracks and 3 other files”.
             "{songs} edited subtrack",
             "{songs} edited subtracks",
             songs
@@ -781,14 +781,14 @@ fn changes(edited: Edited) -> String {
     let rest = (others > 0).then(|| {
         if songs.is_none() {
             tr_count!(
-                // Translators: Part of “A save changes 2 edited files and 3 others”.
+                // Translators: Part of “Saving will change 2 edited files and 3 others”.
                 "{others} other",
                 "{others} others",
                 others
             )
         } else {
             tr_count!(
-                // Translators: Part of “A save changes 2 edited subtracks and 3 other files”.
+                // Translators: Part of “Saving will change 2 edited subtracks and 3 other files”.
                 "{others} other file",
                 "{others} other files",
                 others
@@ -799,24 +799,24 @@ fn changes(edited: Edited) -> String {
     match &parts[..] {
         [] => String::new(),
         [_] if others > 0 => tr_count!(
-            "A save changes {others} file without an edit",
-            "A save changes {others} files without an edit",
+            "Saving will change {others} file without an edit",
+            "Saving will change {others} files without an edit",
             others
         ),
         [edited] => tr!(
             // Translators: {edited} is “2 edited files” or “3 edited subtracks”.
-            "A save changes {edited}",
+            "Saving will change {edited}",
             edited
         ),
         [first, last] => tr!(
             // Translators: The values include the nouns: “2 edited files and 3 others”.
-            "A save changes {first} and {last}",
+            "Saving will change {first} and {last}",
             first,
             last
         ),
         [first, second, last, ..] => tr!(
             // Translators: “1 edited file, 2 edited subtracks and 3 other files”.
-            "A save changes {first}, {second} and {last}",
+            "Saving will change {first}, {second} and {last}",
             first,
             second,
             last
