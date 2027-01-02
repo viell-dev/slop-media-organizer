@@ -2108,6 +2108,10 @@ msgstr "Taggarna har under tiden ändrats någon annanstans. Öppna det här fö
 msgid "It does not know the file as it is now. Refresh the library and open the editor again."
 msgstr "Uppgifterna om filen i biblioteket är inaktuella. Uppdatera biblioteket och öppna redigeraren igen."
 
+#: src/library/store/libraries.rs src/ui/appearance/page.rs
+msgid "My Library"
+msgstr "Mitt bibliotek"
+
 #. Translators: In “Could not read the file: {error}”. “It” is the chosen file.
 #: src/lyrics.rs
 msgid "It has no lyrics"

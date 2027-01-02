@@ -139,6 +139,18 @@ pub fn find(text: &str) -> &str {
     lookup("", text, None, false)
 }
 
+/// A marked text in every language that the app has.
+#[must_use]
+pub fn everywhere(text: &str) -> Vec<String> {
+    let languages = Language::ALL.iter();
+    let found = languages.map(|language| {
+        let texts = Catalog::read(language.messages, false);
+        let translated = texts.get("", text, None, false);
+        translated.unwrap_or(text).to_owned()
+    });
+    found.collect()
+}
+
 /// Translate a constant in the same context as its [`tr_mark_in!`](crate::tr_mark_in) call.
 #[must_use]
 pub fn find_in(context: &str, text: &'static str) -> &'static str {

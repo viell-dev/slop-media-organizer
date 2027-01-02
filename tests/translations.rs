@@ -40,6 +40,21 @@ fn quotation_marks_are_those_of_the_language() {
 }
 
 #[test]
+fn the_first_library_has_its_name_in_the_language_until_it_gets_another() {
+    start();
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("library.sqlite3")).unwrap();
+    let first = store.libraries().unwrap().remove(0);
+    translated(&first.name);
+    assert!(first.name.contains("My Library"));
+    let renamed = store.name_library(Some(first.id), "Music").unwrap();
+    assert_eq!(renamed.name, "Music");
+    assert_eq!(store.libraries().unwrap()[0], renamed);
+    assert_eq!(store.name_library(Some(first.id), "").unwrap(), first);
+    assert_eq!(store.libraries().unwrap()[0], first);
+}
+
+#[test]
 fn the_labels_in_metadata_settings_leave_the_codes_and_file_names_alone() {
     start();
     for usage in Use::ALL {

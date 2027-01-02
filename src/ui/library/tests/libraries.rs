@@ -34,6 +34,38 @@ fn check_first(library: &Library) {
     assert!(!library.welcome.is_visible());
 }
 
+/// Only the first library can have no name of its own, and its dialog says what it is called then.
+fn go_without_a_name(library: &Library) {
+    for (name, typed, placeholder, result) in [
+        ("My Library", "Music", Some("My Library"), Some("Music")),
+        ("Music", "", Some("My Library"), Some("My Library")),
+        ("Spoken", "", None, None),
+    ] {
+        command(library, 0, name, "Rename Library");
+        let dialog = opened("Rename Library");
+        let entry = &widgets::<gtk::Entry>(&dialog)[0];
+        assert_eq!(entry.placeholder_text().as_deref(), placeholder);
+        entry.set_text(typed);
+        let save = button(dialog.upcast_ref(), "Rename").unwrap();
+        assert_eq!(save.is_sensitive(), result.is_some());
+        respond(if result.is_some() { "Rename" } else { "Cancel" });
+        wait_for(|| library.navigation.name() == result.unwrap_or(name));
+    }
+}
+
+/// Removes the library with all four songs, which leaves the first one alone.
+fn remove(library: &Library) {
+    command(library, 0, "Spoken", "Remove Library");
+    respond("Cancel");
+    assert_eq!(names(library).len(), 4);
+    command(library, 0, "Spoken", "Remove Library");
+    respond("Remove Library");
+    wait_for_library(library, 0, 0);
+    assert_eq!(library.navigation.target(), Some(Target::All));
+    wait_for(|| marked(&library.navigation) == 0);
+    assert!(!enabled(library, "remove-library"));
+}
+
 pub(super) fn round_trip(app: &gtk::Application) {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths(dir.path());
@@ -76,6 +108,9 @@ pub(super) fn round_trip(app: &gtk::Application) {
     respond("Rename");
     wait_for(|| invites("Spoken"));
     assert_eq!(nav.library(), Some(books));
+
+    go_without_a_name(&library);
+    nav.choose(0, "Spoken");
 
     // The chosen library, then its chosen folder, decide where both folders go without asking.
     let first = folder("Books");
@@ -126,15 +161,7 @@ pub(super) fn round_trip(app: &gtk::Application) {
     window.present();
     wait_for_library(&library, 4, 0);
     assert_eq!(library.navigation.library(), Some(books));
-    command(&library, 0, "Spoken", "Remove Library");
-    respond("Cancel");
-    assert_eq!(names(&library).len(), 4);
-    command(&library, 0, "Spoken", "Remove Library");
-    respond("Remove Library");
-    wait_for_library(&library, 0, 0);
-    assert_eq!(library.navigation.target(), Some(Target::All));
-    wait_for(|| marked(&library.navigation) == 0);
-    assert!(!enabled(&library, "remove-library"));
+    remove(&library);
     assert!(file.is_file() && first.join("Books.flac").is_file());
     let store = Store::open(&paths.database).unwrap();
     assert_eq!(store.libraries().unwrap().len(), 1);
