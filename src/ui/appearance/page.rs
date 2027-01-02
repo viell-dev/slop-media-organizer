@@ -239,7 +239,7 @@ fn example() -> gtk::Box {
     let navigation = panel(Panel::Navigation);
     for (icon, name) in [
         (Icon::Collection, tr!("Entire collection")),
-        (Icon::Library, "My Library"),
+        (Icon::Library, tr!("My Library")),
         (Icon::Artist, Field::Artist.display_name()),
         (Icon::Album, Field::Album.display_name()),
         (Icon::Genre, Field::Genre.display_name()),

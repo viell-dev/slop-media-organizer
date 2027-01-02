@@ -3,7 +3,10 @@
 mod songs;
 
 use super::{definitions::define, *};
-use crate::tags::{Container, Kept, KeptChanges, KeptValue};
+use crate::{
+    tags::{Container, Kept, KeptChanges, KeptValue},
+    translation::{self, Language},
+};
 
 const NONE: &[FileId] = &[];
 
@@ -1022,6 +1025,38 @@ fn files_whose_tags_were_not_known_are_read_again() {
         ["My video", "Somebody"],
     ];
     assert_eq!(shown.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn the_first_library_can_go_without_a_name() {
+    let dir = tempdir().unwrap();
+    let (mut store, _) = indexed(dir.path(), &[]);
+    let first = store.libraries().unwrap()[0].id;
+    let name = |store: &Store| store.libraries().unwrap()[0].name.clone();
+    let mut unnamed = translation::everywhere("My Library");
+    if Language::named("sv").is_some() {
+        assert!(unnamed.contains(&"Mitt bibliotek".to_owned()));
+    }
+    unnamed.extend([String::new(), "  ".to_owned()]);
+    for empty in unnamed {
+        store.name_library(Some(first), " my library ").unwrap();
+        assert_eq!(name(&store), "my library", "a name of the user stays");
+        let renamed = store.name_library(Some(first), &empty).unwrap();
+        assert_eq!((renamed.id, &*renamed.name), (first, "My Library"));
+        assert_eq!(name(&store), "My Library");
+    }
+
+    // Another library can have that name while the first one does not go by it.
+    store.name_library(Some(first), "Music").unwrap();
+    let second = store.name_library(None, "My Library").unwrap().id;
+    assert!(matches!(
+        store.name_library(Some(first), ""),
+        Err(Error::InvalidName)
+    ));
+    assert!(matches!(
+        store.name_library(Some(second), ""),
+        Err(Error::InvalidName)
+    ));
 }
 
 #[test]

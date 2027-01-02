@@ -114,9 +114,11 @@ Each library lists its own files, and **Entire collection** lists those of all l
 for artists, albums and other tags also cover all of them.
 
 Once you have two libraries, **First** marks the oldest one you still have. You can rename it, and
-it stays the first even if you move it down the list. Only the other libraries have **Remove Library**
-on their menu. Removing a library leaves its files on your drive. To put a folder in another
-library, right-click the folder and choose **Move to Library**.
+it stays the first even if you move it down the list. It is called **My Library**, in the language
+of the app, until you give it a name. If you rename it and leave the name empty, it is called that
+again. Only the other libraries have **Remove Library** on their menu. Removing a library leaves its
+files on your drive. To put a folder in another library, right-click the folder and choose **Move to
+Library**.
 
 ![Navigation with the first library selected. Its menu has Rename Library and no Remove Library.](./screenshots/libraries.png)
 

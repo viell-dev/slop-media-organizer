@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The first library is called **My Library** in the language of the app, as long as you have not
+  renamed it. To get that name back, rename it and leave the name empty
+  ([#757](https://github.com/viell-dev/slop-media-organizer/issues/757)).
+
 ### Fixed
 
 - On Linux, if only the capitals in a file or folder name change on a network share or a USB drive,

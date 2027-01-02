@@ -40,6 +40,10 @@ impl Library {
             .activates_default(true)
             .build();
         name.update_relation(&[Relation::LabelledBy(&[title.upcast_ref()])]);
+        let is_first = rename.is_some_and(|id| index::Library::is_first(&libraries, id));
+        if is_first {
+            name.set_placeholder_text(Some(index::Library::first_name()));
+        }
         let warning = gtk::Label::builder()
             .label(tr!("A library already has this name."))
             .xalign(0.0)
@@ -58,7 +62,7 @@ impl Library {
                 let text = entry.text();
                 let valid = index::Library::can_name(&libraries, rename, &text);
                 save.set_sensitive(valid);
-                warning.set_visible(!valid && !text.trim().is_empty());
+                warning.set_visible(!valid && (is_first || !text.trim().is_empty()));
             }
         );
         check(&name);
