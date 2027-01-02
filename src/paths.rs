@@ -1,7 +1,7 @@
 //! Paths as each system has them.
 //!
-//! On Unix a path is any bytes, and another case makes another path. On Windows it is Unicode, as
-//! far as GTK can use it, and has the case that the drive has for it, whichever one it was given in.
+//! On Unix a path is any bytes and keeps the case it was given in. On Windows it is Unicode, as far
+//! as GTK can use it, and has the case that the drive has for it.
 
 #[cfg_attr(windows, path = "paths/windows.rs")]
 #[cfg_attr(not(windows), path = "paths/unix.rs")]
@@ -30,7 +30,7 @@ pub fn absolute(path: &Path) -> io::Result<PathBuf> {
     Ok(system::spelled(&path))
 }
 
-/// A path with the case that the drive has for it, where that does not make another path.
+/// A path with the case that the drive has for it on Windows, or as given on Unix.
 pub(crate) fn spelled(path: &Path) -> PathBuf {
     system::spelled(path)
 }
@@ -62,8 +62,8 @@ pub(crate) fn leads_away(path: &Path, folder: &Path) -> bool {
     system::leads_away(path, folder)
 }
 
-/// Whether a file in `folder` is there by another case than in `path`, its path within the folder.
-/// Only Windows finds it nevertheless.
+/// Whether a file still found by `path` within `folder` has other capitals in its name or in
+/// the name of a folder on the way.
 pub(crate) fn has_other_case(folder: &Path, path: &Path) -> bool {
     system::has_other_case(folder, path)
 }
