@@ -450,6 +450,7 @@ fn what_a_save_has_replaced_does_not_go_along() {
         .file("Music/New/~media-organizer-aB12F56789abcdef.lock", "")
         // Linux names what is still open on a network drive like these.
         .file("Music/New/.__smbfile_silly2", "")
+        .file("Music/New/.__smb10D9", "")
         .file("Music/New/.nfs000000000012c5f80000001a", "")
         .file("Music/New/.fuse_hidden0000001200000001", "")
         .file("Music/New/1.flac~old-notes.txt", "");

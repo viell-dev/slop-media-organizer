@@ -35,6 +35,9 @@ impl StdError for Displaced {}
 pub enum Error {
     /// File access failed, possibly inside the decoder or writer.
     Io(Cause),
+    /// File access failed while the new file took the place of the old one, and nothing says which of
+    /// them is there. If it is neither, the new one gets its name as soon as the drive can be read.
+    Unsettled(io::Error),
     /// The CUE sheet beside the file is there, but cannot be read.
     Sheet(io::Error),
     /// The decoder could not identify or parse the stream or tag.
@@ -161,7 +164,7 @@ impl Error {
             Self::Verification => {
                 tr_mark!("Verification failed. The saved fields differ from the requested values")
             }
-            Self::Io(_) => ACCESS,
+            Self::Io(_) | Self::Unsettled(_) => ACCESS,
             Self::Sheet(_) => SHEET,
             Self::Unreadable(_) => tr_mark!("Cannot read audio metadata"),
             Self::Write(_) => tr_mark!("Cannot save audio metadata"),
@@ -236,7 +239,7 @@ impl Error {
     #[must_use]
     pub fn reason(&self) -> String {
         match self {
-            Self::Io(_) | Self::Unreadable(_) | Self::Sheet(_) => {
+            Self::Io(_) | Self::Unsettled(_) | Self::Unreadable(_) | Self::Sheet(_) => {
                 display_reason(&self.english_reason()).into_owned()
             }
             _ => self.describe(&Custom::default()),
@@ -248,7 +251,7 @@ impl Error {
         const DAMAGED: &str = tr_mark!("Damaged tags or audio data");
         let mut causes = std::iter::successors(self.source(), |&error| error.source());
         match self {
-            Self::Io(_) => {
+            Self::Io(_) | Self::Unsettled(_) => {
                 let Some(error) = causes.find_map(|error| error.downcast_ref::<io::Error>()) else {
                     return ACCESS.to_owned();
                 };
@@ -349,7 +352,7 @@ impl StdError for Error {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match self {
             Self::Io(e) | Self::Unreadable(e) | Self::Write(e) => Some(e.as_ref()),
-            Self::Sheet(e) => Some(e),
+            Self::Sheet(e) | Self::Unsettled(e) => Some(e),
             _ => None,
         }
     }

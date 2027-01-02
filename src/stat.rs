@@ -36,6 +36,17 @@ impl Stat {
         system::at(path)
     }
 
+    /// What a drive says now of the file at `path`. Linux can remember for a long time what a network
+    /// drive had there before the connection broke, but only opens what is there. Windows opens a file
+    /// each time, and can do so here while another program keeps it.
+    pub(crate) fn now(path: &Path) -> io::Result<Self> {
+        if cfg!(windows) {
+            Self::at(path)
+        } else {
+            Self::of(&File::open(path)?)
+        }
+    }
+
     /// What there is to know of the file or folder at `path`, which can be a link itself.
     pub(crate) fn itself(path: &Path) -> io::Result<Self> {
         system::itself(path)

@@ -16,7 +16,10 @@ use super::{
     pictures::{Edit, List, Picture},
     plan::Step,
 };
-use crate::{pending::Pending, stat::Stat};
+use crate::{
+    pending::{self, Pending},
+    stat::Stat,
+};
 #[cfg(not(windows))]
 pub(crate) use system::user_attributes;
 #[cfg(windows)]
@@ -28,8 +31,8 @@ pub(crate) use system::{place, rename};
 const OLD: &str = "~old-";
 
 /// What Linux calls a file on a network drive that was replaced or deleted while a program has it open,
-/// before a number: on Windows shares, NFS and what FUSE mounts.
-const HIDDEN: [&str; 3] = [".__smbfile_silly", ".nfs", ".fuse_hidden"];
+/// before a number: on Windows shares with newer and older kernels, NFS and what FUSE mounts.
+const HIDDEN: [&str; 4] = [".__smb", ".__smbfile_silly", ".nfs", ".fuse_hidden"];
 
 /// Whether a file with this name was replaced or deleted, and is only there until the program that has
 /// it open closes it. That can be the player of this app.
@@ -139,23 +142,53 @@ impl Substitute {
     /// Replace the file and return where it is. This is quick even if the file is large.
     ///
     /// # Errors
-    /// Fails before replacement if the file has changed since it was copied, or on I/O errors.
+    /// Fails before replacement if the file has changed since it was copied, or on I/O errors. Only
+    /// after [`Error::Unsettled`], the file can have changed.
     pub(crate) fn replace(self) -> Result<PathBuf, Error> {
         let Self {
             path,
             target,
             source,
             stat,
-            copy,
+            mut copy,
         } = self;
         if path.canonicalize()? != target || Stat::at(&target)? != stat {
             return Err(Error::ChangedDuringSave);
         }
         // SMB servers may refuse replacement while a handle to the target is open.
         drop(source);
-        system::replace(&copy.path, &target)?;
-        copy.placed();
+        let new = copy.complete(&target)?;
+        let replaced = system::replace(&copy.path, &target);
+        conclude(copy, new, &target, replaced)?;
         Ok(target)
+    }
+}
+
+/// Keep what there is of a file after its copy, which was this `new` one, was to take its place.
+///
+/// Not every drive replaces a file in one step. If it is open on a network share, Linux and this app
+/// on Windows first give it another name, and the connection can break before the copy has its own.
+/// It can also break before the answer is there. So an error does not say that nothing has changed.
+fn conclude(
+    copy: Pending,
+    new: Stat,
+    target: &Path,
+    replaced: io::Result<()>,
+) -> Result<(), Error> {
+    let Err(error) = replaced else {
+        copy.placed();
+        return Ok(());
+    };
+    match pending::look(target) {
+        Ok(Some(now)) if now.id == new.id => {
+            copy.placed();
+            Ok(())
+        }
+        Ok(Some(_)) => Err(error.into()),
+        Ok(None) | Err(_) => {
+            copy.leave();
+            Err(Error::Unsettled(error))
+        }
     }
 }
 
@@ -377,6 +410,46 @@ mod tests {
             assert_eq!(fs::metadata(&path)?.permissions(), permissions);
             assert!(link.is_symlink());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_stays_if_its_file_may_be_gone() -> Result<(), Failure> {
+        let (dir, path) = fixture("flac")?;
+        let original = fs::read(&path)?;
+        let ready = || title(&read(&path)?).prepare(&path, &|_| true);
+        let cut = || Err(io::Error::from(io::ErrorKind::HostUnreachable));
+        let count = || fs::read_dir(dir.path()).unwrap().count();
+        // The connection broke before the file was moved.
+        let Ready { mut file, .. } = ready()?;
+        let new = file.copy.complete(&path)?;
+        let error = conclude(file.copy, new, &path, cut()).unwrap_err();
+        assert!(matches!(error, Error::Io(_)));
+        assert_eq!((count(), &fs::read(&path)?), (1, &original));
+
+        // It broke after that.
+        let Ready { mut file, tags } = ready()?;
+        let new = file.copy.complete(&path)?;
+        fs::remove_file(&path)?;
+        let error = conclude(file.copy, new, &path, cut()).unwrap_err();
+        assert!(matches!(&error, Error::Unsettled(_)) && !error.is_outdated());
+        assert!(error.to_string().starts_with("Cannot access the file: "));
+        assert_eq!(count(), 2, "the copy and its lock");
+        let files = fs::read_dir(dir.path())?.map(|file| file.unwrap().path());
+        for file in files.collect::<Vec<_>>() {
+            let _ = crate::pending::clean(&file);
+        }
+        assert_eq!(read(&path)?.fields, tags.fields);
+        assert_eq!(count(), 1);
+
+        // Only the answer was lost.
+        fs::write(&path, &original)?;
+        let Ready { mut file, .. } = ready()?;
+        let new = file.copy.complete(&path)?;
+        fs::remove_file(&path)?;
+        fs::rename(&file.copy.path, &path)?;
+        conclude(file.copy, new, &path, cut())?;
+        assert_eq!((count(), Stat::at(&path)?.id), (1, new.id));
         Ok(())
     }
 

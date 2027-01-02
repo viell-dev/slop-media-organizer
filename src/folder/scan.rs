@@ -97,7 +97,7 @@ fn collect(
         root,
         subfolders,
         skip,
-        |_| {},
+        |_| None,
         |_| false,
         stopped,
         |file| files.push(file.path),
@@ -139,14 +139,15 @@ impl Media {
 ///
 /// Each file goes to `take` as soon as its folder was listed. To find out its version right away is
 /// much faster on a network share than to do so once all folders were listed. Unfinished copies
-/// and their lock files go to `on_copy` instead. Folders and the files in them come in natural
-/// order, except for discs. Of a file with a name that tells too little, `known` is asked whether
-/// it was looked at before and has not changed since. That saves opening it.
+/// and their lock files go to `on_copy` instead, which can return the name of a file that it has put
+/// back in its place. Folders and the files in them come in natural order, except for discs. Of a file
+/// with a name that tells too little, `known` is asked whether it was looked at before and has not
+/// changed since. That saves opening it.
 pub(crate) fn walk(
     root: &Path,
     subfolders: bool,
     skip: &[&Path],
-    on_copy: impl Fn(&Path),
+    on_copy: impl Fn(&Path) -> Option<OsString>,
     known: impl Fn(&Path) -> bool,
     mut stopped: impl FnMut() -> bool,
     mut take: impl FnMut(Media),
@@ -175,9 +176,9 @@ pub(crate) fn walk(
         let mut sheets = false;
         for entry in entries {
             let Entry {
-                name,
+                mut name,
                 kind,
-                version,
+                mut version,
             } = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
@@ -186,8 +187,10 @@ pub(crate) fn walk(
                 }
             };
             if matches!(kind, Ok(listing::Kind::File)) && crate::pending::is_ours(&name) {
-                on_copy(&root.join(&folder).join(&name));
-                continue;
+                let Some(back) = on_copy(&root.join(&folder).join(&name)) else {
+                    continue;
+                };
+                (name, version) = (back, None);
             }
             sheets |= is_sheet(&name);
             let path = folder.join(&name);

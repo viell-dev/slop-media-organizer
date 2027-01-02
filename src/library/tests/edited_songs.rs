@@ -224,6 +224,50 @@ fn with_sheet(tags: &[(Field, &str)]) -> tempfile::TempDir {
     dir
 }
 
+/// The connection to a network drive can break when a file was moved and its copy has yet to get the
+/// name. What only the library has goes with the new tags.
+#[cfg(unix)]
+#[test]
+fn a_file_that_a_save_has_lost_comes_back_with_its_new_values() {
+    use std::os::unix::fs::PermissionsExt;
+
+    fn allow(folder: &Path, mode: u32) {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let album = dir.path().join("Album");
+    fs::create_dir(&album).unwrap();
+    if !Locked::new(&album).holds() {
+        // Root can do everything anyway.
+        return;
+    }
+    recording(&album.join("a.flac"), &[(Title, "Bay")]);
+    fs::write(album.join("a.cue"), SHEET).unwrap();
+    let mut open = Open::from_library(dir, &["Album/a.flac"]);
+    open.edit(0, Title, "Pier");
+    open.edit(1, Rating, "4");
+    // From then on, nothing gets another name in the folder, and nothing says what is in it.
+    open.once_ready = Some(|path| allow(path.parent().unwrap(), 0o100));
+    assert_eq!(open.save(), [false]);
+    assert!(open.issues().concat().contains("Cannot access the file"));
+    allow(&album, 0o300);
+    fs::remove_file(&open.files[0]).unwrap();
+    allow(&album, 0o700);
+
+    let mut store = Store::open(&open.dir.path().join("index")).unwrap();
+    // The app also puts the file back without a refresh, which can be in the middle of the first one.
+    run_refresh(&mut store);
+    run_refresh(&mut store);
+    let entry = store.entries().unwrap().remove(0);
+    let custom = Custom::default();
+    assert_eq!(Some(entry.id), open.indexed[0]);
+    assert_eq!(entry.values(Title, &custom), ["Pier"]);
+    let songs = entry.songs(&custom).into_iter();
+    let songs = songs.map(|song| song.values(Rating, &custom).concat());
+    assert_eq!(songs.collect::<Vec<_>>(), ["4", ""]);
+    assert_eq!(fs::read_dir(&album).unwrap().count(), 2);
+}
+
 /// The library goes by what it knows of a sheet until that can be read again.
 #[test]
 fn the_songs_of_a_sheet_that_cannot_be_read_stay() {

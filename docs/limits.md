@@ -43,11 +43,19 @@ has more. [Supported formats](./formats.md) has the limits of single file format
 - **Videos cannot be converted**, and only FLAC and MP3 files are made.
 - **Tags of your own and the choices on Tag Mapping are the same for all library folders.**
 
-If a save, a conversion or a rip is interrupted, it can leave an unfinished copy named
-`~media-organizer-….tmp` with a `.lock` file beside it. On Windows, this also happens if a scanner
-for viruses or another program has the copy open for longer than a minute. Refresh the folder in the
-library on the same computer, and they go. An empty copy goes when it is a day old. If one stays,
-delete it by hand while the app is closed on every computer that uses the folder.
+If a save, a conversion or a rip is interrupted, it can leave a copy named
+`~media-organizer-….tmp` with a `.lock` file beside it. On Windows, they also stay while a scanner
+for viruses or another program has the copy open. Refresh the folder in the library on the same
+computer, and they go. An empty copy goes when it is a day old.
+
+If the connection to a network drive breaks just when a save replaces a file that is open, such as
+the song that plays, **the file can be missing from its folder**. The copy has all of it then, with
+the new tags. It gets the name of the file when the drive is there again, or with the next refresh
+of the folder in the library on the same computer.
+
+If a copy stays, close the app on every computer that uses the folder. Open the `.lock` file as a
+text: if the copy is complete, the name of its file is at the end. If that file is missing, give the
+copy its name. If no file is missing, delete the copy and its `.lock` file.
 
 ## Windows
 
@@ -61,8 +69,9 @@ delete it by hand while the app is closed on every computer that uses the folder
   to be entered or calculated again.
 - **A file on a network share cannot be replaced while it plays.** A save then gives the old file
   a name such as `Song.flac~old-x7Kp2a`, puts the new one in its place, and removes the old one
-  when the song ends. If the computer stops in between and `Song.flac` is missing, give the old
-  file its name back. If both are there, check the new file before you delete the old one.
+  when the song ends. If the computer stops in between and `Song.flac` is missing, refresh the
+  folder in the library, and the new file gets that name. You can also give the old file its name
+  back. If both are there, check the new file before you delete the old one.
 - **The first refresh downloads files that are only in the cloud**, as OneDrive and similar services
   can keep them. The app has to read the tags of each file, so a large collection takes long and
   needs the space on the drive. Later, the files that have not changed can be only in the cloud

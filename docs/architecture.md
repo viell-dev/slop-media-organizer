@@ -123,6 +123,14 @@ view, however long the list is, and tells screen readers what is in them.
 
    If anything differs on the way, the copy is deleted, the file is as it was, and the user is
    told why.
+
+   On a network share, the last step can be two steps of the system if the file is open: the old
+   file gets another name first. If the connection breaks between them, the copy is all there is.
+   It can also break after them, before the answer is there. So after an error in that step, the
+   app looks which file the folder has. With the new one, the save has worked. With the old one,
+   the copy is deleted. If there is none, or the drive does not say, the copy stays, and its
+   `.lock` file says which file it is for. `pending.rs` later gives it that name or deletes it:
+   while the app runs, or in the next refresh of the folder.
 5. **Remembering.** The index gets what the file has now, together with the values that only
    the library keeps.
 
@@ -138,6 +146,8 @@ come before any feature. If a change cannot keep one of them, it is not ready.
 - **No file is left half written.** A save, a conversion and a rip write a new file beside the
   place and only put it there once it is complete and was checked. A crash or a full drive
   leaves the earlier file as it was.
+- **The last copy of a file is not deleted.** A broken connection does not say whether the file is
+  still there. Until that is certain, its new copy stays.
 - **Nothing is written that was not read back.** After a save, the file has to read as exactly
   what the plan said, or the save fails and changes nothing.
 - **A save does not overwrite the work of another program.** If the file has changed since it
