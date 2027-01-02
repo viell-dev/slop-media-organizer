@@ -358,13 +358,16 @@ fn save(path: &Path, bytes: &[u8], title: &str) -> bool {
 }
 
 /// Checksums of the sound as it is stored, and as it is played, by FFmpeg. The first one says nothing
-/// about the start of an Ogg file, without which nothing plays.
+/// about the start of an Ogg file, without which nothing plays. A TAK file only has the second one: if
+/// it is wrong about the size of its last frame, FFmpeg takes the tags after that for a part of it.
 fn sound(path: &Path) -> Option<Vec<u8>> {
     let mut ffmpeg = Command::new("ffmpeg");
     // Damaged sound is no reason to fail.
     ffmpeg.args(["-v", "quiet", "-nostdin", "-max_error_rate", "1", "-i"]);
     ffmpeg.arg(path);
-    ffmpeg.args(["-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]);
+    if path.extension().is_none_or(|end| end != "tak") {
+        ffmpeg.args(["-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]);
+    }
     ffmpeg.args(["-map", "0:a:0", "-f", "md5", "-"]);
     let output = ffmpeg.output().unwrap();
     output.status.success().then_some(output.stdout)
