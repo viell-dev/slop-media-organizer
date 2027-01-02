@@ -187,29 +187,25 @@ pub(super) fn is_own_name(path: &Path) -> bool {
         && count.parse::<usize>().is_ok()
 }
 
-/// Give a file its name back with a number after it if something else has it now.
+/// Give a file its name back, with a number after it if something else has that by now.
 fn put_beside(file: &Path, other: &Path) -> io::Result<()> {
-    // A share can still remember the old spelling after we moved the folder out of the way.
-    #[cfg(not(windows))]
-    {
-        point("rename");
-        match crate::tags::save::rename_if_gone(file, other) {
+    // Try it without a number first. A share can still find the old spelling of a folder that this
+    // has moved out of the way.
+    let mut to = other.to_owned();
+    let mut count = 2;
+    loop {
+        match rename(file, &to) {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (),
             result => return result,
         }
-    }
-    let mut count = 2;
-    loop {
         let mut name = other.file_stem().unwrap_or_default().to_owned();
         name.push(format!(" ({count})"));
         if let Some(extension) = other.extension() {
             name.push(".");
             name.push(extension);
         }
-        match rename(file, &other.with_file_name(name)) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => count += 1,
-            result => return result,
-        }
+        to.set_file_name(name);
+        count += 1;
     }
 }
 
